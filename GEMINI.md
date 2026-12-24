@@ -48,17 +48,3 @@ Os 4 widgets abaixo (baixados diretamente do `demo.telix.com.br`) constituem a *
 - `widgets/operacao-campo/manual-data` (**Telix Manual Data**) — entrada manual de leituras geotécnicas, variáveis CSS escopadas na raiz, histórico com sparkline, fila de envio e notificações toast.
 
 
-## 5. Organização de Pastas por Pacote/Domínio
-A pasta `widgets/` deve ser organizada por **pacotes (domínios)** em vez de manter widgets soltos na raiz:
-- Padrão obrigatório: `widgets/<dominio>/<nome-do-widget>/`
-- Todo novo widget deve ser criado dentro de um grupo existente (ex.: `telix-data-suite/`, `operacao-campo/`) ou de um novo grupo semântico em kebab-case.
-- Ao baixar widgets via CLI, usar `--group <dominio>` no `scripts/tb_pull.py`.
-- Ao sincronizar via `scripts/tb_sync.py`, informar o caminho aninhado completo (ex.: `widgets/telix-data-suite/data-importer`).
-
-## 6. Widgets de Referência (Padrão Ouro)
-Os 4 widgets abaixo (baixados diretamente do `demo.telix.com.br`) constituem a **base obrigatória de arquitetura, UI/UX, estrutura de `descriptor.json` (ThingsBoard v4.3.0) e chamadas à REST API** para todos os próximos widgets criados neste estúdio:
-- `widgets/telix-data-suite/data-cleaner` (**Telix Data Cleaner**) — limpeza/auditoria de telemetria, ícones vetoriais SVG inline (zero emojis), KPIs, tabela expansível e barra de progresso.
-- `widgets/telix-data-suite/data-importer` (**Telix Data Importer**) — importação de séries históricas, validações em lote e feedback detalhado de processamento.
-- `widgets/telix-data-suite/data-replay` (**Telix Data Replay**) — reprocessamento/replay de dados e controle de execução assíncrona.
-- `widgets/operacao-campo/manual-data` (**Telix Manual Data**) — entrada manual de leituras geotécnicas, variáveis CSS escopadas na raiz, histórico com sparkline, fila de envio e notificações toast.
-
