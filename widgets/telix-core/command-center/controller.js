@@ -9,15 +9,47 @@ self.onInit = function () {
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
   const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
 
-  // Configurações do Widget (Fase 4 — Settings Schema)
+  // Configurações do Widget (Fase 4 / Fase 7 — Settings Schema)
   const rawSettings = ctx.settings || {};
+  const hiddenProfilesSet = new Set(
+    String(rawSettings.hiddenAssetProfiles || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean)
+  );
+
+  const telemetryRulesByProfile = new Map();
+  const configuredTelemetryKeys = new Set();
+  if (Array.isArray(rawSettings.profileTelemetryRules)) {
+    rawSettings.profileTelemetryRules.forEach((rule) => {
+      if (!rule || !rule.profileName || !rule.keys) return;
+      const profileKey = String(rule.profileName).trim().toLowerCase();
+      const keys = String(rule.keys)
+        .split(',')
+        .map((k) => k.trim())
+        .filter(Boolean);
+      if (!profileKey || !keys.length) return;
+      const labels = String(rule.labels || '')
+        .split(',')
+        .map((l) => l.trim());
+      const unit = String(rule.unit || '').trim();
+      const decNum = Number(rule.decimals);
+      const decimals = Number.isFinite(decNum) ? Math.min(4, Math.max(0, Math.round(decNum))) : 2;
+      telemetryRulesByProfile.set(profileKey, { keys, labels, unit, decimals });
+      keys.forEach((k) => configuredTelemetryKeys.add(k));
+    });
+  }
+
   const settings = {
     defaultMapLayer: rawSettings.defaultMapLayer === 'streets' ? 'light' : 'satellite',
     showDataloggersTab: rawSettings.showDataloggersTab !== false,
     autoRefreshSeconds:
       typeof rawSettings.autoRefreshSeconds === 'number' && rawSettings.autoRefreshSeconds >= 0
         ? rawSettings.autoRefreshSeconds
-        : 60
+        : 60,
+    hiddenProfilesSet,
+    telemetryRulesByProfile,
+    configuredTelemetryKeys
   };
   let autoRefreshTimer = null;
 
@@ -309,6 +341,27 @@ self.onInit = function () {
   }
 
   async function discoverAssets() {
+    const defaultTsKeys = ['at_ts', 'cota', 'nivel', 'pressao', 'temperatura', 'leitura'];
+    const allTsKeysSet = new Set(defaultTsKeys);
+    settings.configuredTelemetryKeys.forEach((k) => allTsKeysSet.add(k));
+
+    const latestValues = [
+      { type: 'SERVER_ATTRIBUTE', key: 'latitude' },
+      { type: 'SERVER_ATTRIBUTE', key: 'longitude' },
+      { type: 'SERVER_ATTRIBUTE', key: 'lat' },
+      { type: 'SERVER_ATTRIBUTE', key: 'lng' },
+      { type: 'SERVER_ATTRIBUTE', key: 'lon' },
+      { type: 'SERVER_ATTRIBUTE', key: 'lastActivityTime' },
+      { type: 'SERVER_ATTRIBUTE', key: 'at_ts' },
+      { type: 'ATTRIBUTE', key: 'latitude' },
+      { type: 'ATTRIBUTE', key: 'longitude' },
+      { type: 'ATTRIBUTE', key: 'lat' },
+      { type: 'ATTRIBUTE', key: 'lng' }
+    ];
+    allTsKeysSet.forEach((k) => {
+      latestValues.push({ type: 'TIME_SERIES', key: k });
+    });
+
     const raw = await fetchAllEntitiesQuery({
       entityFilter: { type: 'entityType', entityType: 'ASSET' },
       entityFields: [
@@ -316,25 +369,7 @@ self.onInit = function () {
         { type: 'ENTITY_FIELD', key: 'type' },
         { type: 'ENTITY_FIELD', key: 'label' }
       ],
-      latestValues: [
-        { type: 'SERVER_ATTRIBUTE', key: 'latitude' },
-        { type: 'SERVER_ATTRIBUTE', key: 'longitude' },
-        { type: 'SERVER_ATTRIBUTE', key: 'lat' },
-        { type: 'SERVER_ATTRIBUTE', key: 'lng' },
-        { type: 'SERVER_ATTRIBUTE', key: 'lon' },
-        { type: 'SERVER_ATTRIBUTE', key: 'lastActivityTime' },
-        { type: 'SERVER_ATTRIBUTE', key: 'at_ts' },
-        { type: 'ATTRIBUTE', key: 'latitude' },
-        { type: 'ATTRIBUTE', key: 'longitude' },
-        { type: 'ATTRIBUTE', key: 'lat' },
-        { type: 'ATTRIBUTE', key: 'lng' },
-        { type: 'TIME_SERIES', key: 'at_ts' },
-        { type: 'TIME_SERIES', key: 'cota' },
-        { type: 'TIME_SERIES', key: 'nivel' },
-        { type: 'TIME_SERIES', key: 'pressao' },
-        { type: 'TIME_SERIES', key: 'temperatura' },
-        { type: 'TIME_SERIES', key: 'leitura' }
-      ],
+      latestValues,
       pageLink: {
         sortOrder: { key: { type: 'ENTITY_FIELD', key: 'name' }, direction: 'ASC' }
       }
@@ -342,14 +377,25 @@ self.onInit = function () {
 
     const now = Date.now();
     const byProfile = {};
+    const hiddenAssetIds = new Set();
+    const assets = [];
 
-    const assets = raw.map((item) => {
+    raw.forEach((item) => {
       const ef = (item.latest && item.latest.ENTITY_FIELD) || {};
       const sa = (item.latest && item.latest.SERVER_ATTRIBUTE) || {};
       const attr = (item.latest && item.latest.ATTRIBUTE) || {};
       const tsScope = (item.latest && item.latest.TIME_SERIES) || {};
 
+      const id = item.entityId && item.entityId.id;
       const profile = (ef.type && ef.type.value) || 'Sem Perfil';
+      const profileLower = profile.trim().toLowerCase();
+
+      // Ignorar perfis configurados em hiddenAssetProfiles
+      if (settings.hiddenProfilesSet.has(profileLower)) {
+        if (id) hiddenAssetIds.add(id);
+        return;
+      }
+
       const isManual = /manual/i.test(profile);
       const latInfo = pickFirstNumber([sa, attr], ['latitude', 'lat']);
       const lngInfo = pickFirstNumber([sa, attr], ['longitude', 'lng', 'lon']);
@@ -357,27 +403,51 @@ self.onInit = function () {
       const active24h = lastTs > 0 && (now - lastTs) <= TWENTY_FOUR_HOURS_MS;
       const active15d = lastTs > 0 && (now - lastTs) <= FIFTEEN_DAYS_MS;
 
-      // Extrair última leitura numérica mais recente das chaves já consultadas
-      const readingKeys = ['cota', 'nivel', 'pressao', 'temperatura', 'leitura'];
+      // Regras configuradas por perfil (Fase 7) ou fallback padrão
+      const rule = settings.telemetryRulesByProfile.get(profileLower) || null;
+      const hasTelemetryRule = Boolean(rule);
+      const configuredReadings = [];
       let lastReading = null;
-      readingKeys.forEach((rk) => {
-        const entry = tsScope[rk];
-        if (!entry || entry.value === undefined || entry.value === null || entry.value === '') return;
-        const num = toNumber(entry.value);
-        if (num === null) return;
-        const entryTs = toNumber(entry.ts) || 0;
-        if (!lastReading || entryTs >= lastReading.ts) {
-          lastReading = {
-            key: rk,
-            value: num,
-            ts: entryTs,
-            formatted: `${rk}: ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-          };
-        }
-      });
+
+      if (rule) {
+        rule.keys.forEach((rk, idx) => {
+          const entry = tsScope[rk];
+          if (!entry || entry.value === undefined || entry.value === null || entry.value === '') return;
+          const label = (rule.labels[idx] && rule.labels[idx].trim()) || rk;
+          const num = toNumber(entry.value);
+          let valStr;
+          if (num !== null) {
+            valStr = num.toLocaleString('pt-BR', {
+              minimumFractionDigits: rule.decimals,
+              maximumFractionDigits: rule.decimals
+            });
+          } else {
+            valStr = String(entry.value);
+          }
+          const formatted = rule.unit ? `${valStr} ${rule.unit}` : valStr;
+          configuredReadings.push({ key: rk, label, formatted });
+        });
+      } else {
+        const readingKeys = ['cota', 'nivel', 'pressao', 'temperatura', 'leitura'];
+        readingKeys.forEach((rk) => {
+          const entry = tsScope[rk];
+          if (!entry || entry.value === undefined || entry.value === null || entry.value === '') return;
+          const num = toNumber(entry.value);
+          if (num === null) return;
+          const entryTs = toNumber(entry.ts) || 0;
+          if (!lastReading || entryTs >= lastReading.ts) {
+            lastReading = {
+              key: rk,
+              value: num,
+              ts: entryTs,
+              formatted: `${rk}: ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+            };
+          }
+        });
+      }
 
       const asset = {
-        id: item.entityId && item.entityId.id,
+        id,
         name: (ef.name && ef.name.value) || 'Sem nome',
         label: (ef.label && ef.label.value) || '',
         profile,
@@ -388,16 +458,17 @@ self.onInit = function () {
         lastActivityTs: lastTs || null,
         active24h,
         active15d,
+        hasTelemetryRule,
+        configuredReadings,
         lastReading
       };
 
       if (!byProfile[profile]) byProfile[profile] = [];
       byProfile[profile].push(asset);
-
-      return asset;
+      assets.push(asset);
     });
 
-    return { assets, byProfile };
+    return { assets, byProfile, hiddenAssetIds };
   }
 
   async function discoverDevices() {
@@ -993,13 +1064,32 @@ self.onInit = function () {
     const meta = STATUS_META[asset.status] || STATUS_META.inactive;
     const alarmText = asset.alarmCount > 0 ? `${asset.alarmCount} ativo${asset.alarmCount > 1 ? 's' : ''}` : 'Nenhum';
     const coordsText = `${asset.latitude.toFixed(5)}, ${asset.longitude.toFixed(5)}`;
-    const readingRowHtml = asset.lastReading
-      ? `
+    let readingRowHtml = '';
+    if (asset.hasTelemetryRule) {
+      if (asset.configuredReadings && asset.configuredReadings.length > 0) {
+        readingRowHtml = asset.configuredReadings
+          .map(
+            (r) => `
+          <div class="tcc-popup-meta-row">
+            <span>${escapeHtml(r.label)}</span>
+            <span class="tcc-popup-mono">${escapeHtml(r.formatted)}</span>
+          </div>`
+          )
+          .join('');
+      } else {
+        readingRowHtml = `
+          <div class="tcc-popup-meta-row">
+            <span>Última leitura</span>
+            <span class="tcc-popup-mono">Sem leitura</span>
+          </div>`;
+      }
+    } else if (asset.lastReading) {
+      readingRowHtml = `
           <div class="tcc-popup-meta-row">
             <span>Última leitura</span>
             <span class="tcc-popup-mono">${escapeHtml(asset.lastReading.formatted)}</span>
-          </div>`
-      : '';
+          </div>`;
+    }
     const hasAction = Boolean(getConfiguredDetailsAction());
     const actionsHtml = hasAction
       ? `
@@ -1146,16 +1236,23 @@ self.onInit = function () {
   // --- ORQUESTRAÇÃO PRINCIPAL ---
   async function loadAllData() {
     if (state.isLoading || state.isDestroyed) return;
+    centerState.deviceRelationsCache.clear();
     setLoadingUI(true);
 
     try {
-      const [assetData, devices, alarms] = await Promise.all([
+      const [assetData, devices, rawAlarms] = await Promise.all([
         discoverAssets(),
         discoverDevices(),
         discoverActiveAlarms()
       ]);
 
       if (state.isDestroyed) return;
+
+      const hiddenIds = assetData.hiddenAssetIds || new Set();
+      const alarms = rawAlarms.filter((a) => {
+        const origId = a.originator && a.originator.id;
+        return !origId || !hiddenIds.has(origId);
+      });
 
       state.assets = assetData.assets;
       state.assetsByProfile = assetData.byProfile;
