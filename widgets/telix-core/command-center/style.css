@@ -742,13 +742,340 @@
   background: var(--tcc-primary-hover);
 }
 
+/* --- FASE 3: CENTRAL OPERACIONAL EM ABAS --- */
+.telix-w-command-center .tcc-tabs-bar {
+  display: flex;
+  align-items: stretch;
+  gap: 2px;
+  padding: 0 12px;
+  background: var(--tcc-bg);
+  border-bottom: 1px solid var(--tcc-border);
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-tab-btn {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 10px 12px;
+  border: none;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  color: var(--tcc-muted);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: color 0.14s ease, border-color 0.14s ease, background-color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-tab-btn:hover {
+  color: var(--tcc-text);
+}
+
+.telix-w-command-center .tcc-tab-btn.is-active {
+  color: var(--tcc-primary);
+  border-bottom-color: var(--tcc-primary);
+}
+
+.telix-w-command-center .tcc-tab-btn.is-flash {
+  background: rgba(0, 119, 200, 0.08);
+}
+
+.telix-w-command-center .tcc-tab-count {
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: var(--tcc-gray-bg);
+  color: var(--tcc-muted);
+  font-size: 11px;
+  font-weight: 600;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.telix-w-command-center .tcc-tab-btn.is-active .tcc-tab-count {
+  background: rgba(0, 119, 200, 0.12);
+  color: var(--tcc-primary);
+}
+
+.telix-w-command-center .tcc-tabs-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scroll-behavior: smooth;
+}
+
+.telix-w-command-center .tcc-tab-pane {
+  padding: 10px 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.telix-w-command-center .tcc-tab-pane[hidden] {
+  display: none;
+}
+
+.telix-w-command-center .tcc-list-empty {
+  padding: 32px 16px;
+  text-align: center;
+  font-size: 12.5px;
+  color: var(--tcc-subtle);
+}
+
+/* Aba 1: Linhas de Alarme */
+.telix-w-command-center .tcc-alarm-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border-radius: 6px;
+  border: 1px solid var(--tcc-border);
+  background: #FFFFFF;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-alarm-row.is-clickable {
+  cursor: pointer;
+}
+
+.telix-w-command-center .tcc-alarm-row:hover {
+  background: var(--tcc-bg);
+  border-color: #CBD5E1;
+}
+
+.telix-w-command-center .tcc-alarm-row.is-clickable:hover {
+  border-color: var(--tcc-primary);
+}
+
+.telix-w-command-center .tcc-alarm-main {
+  min-width: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.telix-w-command-center .tcc-alarm-top {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.telix-w-command-center .tcc-alarm-orig {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tcc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telix-w-command-center .tcc-alarm-sub {
+  font-size: 11.5px;
+  color: var(--tcc-muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telix-w-command-center .tcc-alarm-right {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-alarm-age {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--tcc-subtle);
+}
+
+.telix-w-command-center .tcc-locate-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 5px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--tcc-primary);
+  background: rgba(0, 119, 200, 0.08);
+  opacity: 0;
+  transition: opacity 0.14s ease;
+}
+
+.telix-w-command-center .tcc-alarm-row:hover .tcc-locate-icon {
+  opacity: 1;
+}
+
+/* Aba 2: Cards de Perfil */
+.telix-w-command-center .tcc-profile-card {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 10px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--tcc-border);
+  background: #FFFFFF;
+  cursor: pointer;
+  transition: transform 0.14s ease, border-color 0.14s ease, box-shadow 0.14s ease;
+}
+
+.telix-w-command-center .tcc-profile-card:hover {
+  transform: translateY(-1px);
+  border-color: var(--tcc-primary);
+  box-shadow: 0 3px 10px rgba(15, 23, 42, 0.05);
+}
+
+.telix-w-command-center .tcc-profile-card.is-selected {
+  border-color: var(--tcc-primary);
+  background: rgba(0, 119, 200, 0.03);
+}
+
+.telix-w-command-center .tcc-profile-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.telix-w-command-center .tcc-profile-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--tcc-text);
+}
+
+.telix-w-command-center .tcc-profile-bar {
+  width: 100%;
+  height: 5px;
+  border-radius: 999px;
+  background: var(--tcc-gray-bg);
+  overflow: hidden;
+  display: flex;
+}
+
+.telix-w-command-center .tcc-bar-ok { background: #10B981; height: 100%; }
+.telix-w-command-center .tcc-bar-warn { background: #F59E0B; height: 100%; }
+.telix-w-command-center .tcc-bar-crit { background: #EF4444; height: 100%; }
+
+.telix-w-command-center .tcc-profile-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 11px;
+  color: var(--tcc-muted);
+}
+
+/* Aba 3: Dataloggers Sirius */
+.telix-w-command-center .tcc-device-item {
+  border-radius: 6px;
+  border: 1px solid var(--tcc-border);
+  background: #FFFFFF;
+  overflow: hidden;
+  transition: border-color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-device-item:hover {
+  border-color: #CBD5E1;
+}
+
+.telix-w-command-center .tcc-device-item.is-expanded {
+  border-color: var(--tcc-primary);
+}
+
+.telix-w-command-center .tcc-device-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 9px 11px;
+  border: none;
+  background: transparent;
+  color: var(--tcc-text);
+  text-align: left;
+  cursor: pointer;
+}
+
+.telix-w-command-center .tcc-device-row:hover {
+  background: var(--tcc-bg);
+}
+
+.telix-w-command-center .tcc-device-name {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--tcc-text);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.telix-w-command-center .tcc-device-meta {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-batt-badge {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: var(--tcc-gray-bg);
+  color: var(--tcc-muted);
+}
+
+.telix-w-command-center .tcc-batt-badge.is-low {
+  background: var(--tcc-red-bg);
+  color: var(--tcc-red-text);
+}
+
+.telix-w-command-center .tcc-device-detail {
+  padding: 9px 12px 11px;
+  border-top: 1px solid var(--tcc-border);
+  background: var(--tcc-bg);
+  font-size: 11.5px;
+  color: var(--tcc-muted);
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.telix-w-command-center .tcc-device-detail[hidden] {
+  display: none;
+}
+
+.telix-w-command-center .tcc-sensor-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+}
+
+.telix-w-command-center .tcc-sensor-chip {
+  padding: 2px 7px;
+  border-radius: 4px;
+  background: #FFFFFF;
+  border: 1px solid var(--tcc-border);
+  font-size: 11px;
+  color: var(--tcc-text);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
 .telix-w-command-center .tcc-panel {
   background: var(--tcc-card);
   border: 1px solid var(--tcc-border);
   border-radius: var(--tcc-radius);
   display: flex;
   flex-direction: column;
-  min-height: 0;
+  height: 560px;
+  min-height: 520px;
   overflow: hidden;
 }
 

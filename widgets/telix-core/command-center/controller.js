@@ -58,7 +58,6 @@ self.onInit = function () {
     footActivity: root.querySelector('#tcc-foot-activity'),
 
     mapGeoPill: root.querySelector('#tcc-map-geo-pill'),
-    centerPlaceholderDesc: root.querySelector('#tcc-center-placeholder-desc'),
     popover: root.querySelector('#tcc-popover'),
     kpiCards: root.querySelectorAll('.tcc-kpi-card[data-kpi]'),
 
@@ -70,7 +69,40 @@ self.onInit = function () {
     btnLayerSat: root.querySelector('#tcc-btn-layer-sat'),
     btnLayerLight: root.querySelector('#tcc-btn-layer-light'),
     btnFitBounds: root.querySelector('#tcc-btn-fit-bounds'),
-    mapEmpty: root.querySelector('#tcc-map-empty')
+    mapEmpty: root.querySelector('#tcc-map-empty'),
+
+    // Fase 3: Central Operacional em Abas
+    centerSummaryPill: root.querySelector('#tcc-center-summary-pill'),
+    tabButtons: root.querySelectorAll('.tcc-tab-btn[data-tab]'),
+    tabCountAlarms: root.querySelector('#tcc-tab-count-alarms'),
+    tabCountProfiles: root.querySelector('#tcc-tab-count-profiles'),
+    tabCountDevices: root.querySelector('#tcc-tab-count-devices'),
+    paneAlarms: root.querySelector('#tcc-pane-alarms'),
+    paneProfiles: root.querySelector('#tcc-pane-profiles'),
+    paneDevices: root.querySelector('#tcc-pane-devices')
+  };
+
+  // Estado da Central Operacional (Fase 3)
+  const centerState = {
+    activeTab: 'alarms',
+    expandedDeviceId: null,
+    deviceRelationsCache: new Map() // deviceId -> Array<{ name, type }>
+  };
+
+  const SEVERITY_ORDER = {
+    CRITICAL: 0,
+    MAJOR: 1,
+    MINOR: 2,
+    WARNING: 3,
+    INDETERMINATE: 4
+  };
+
+  const SEVERITY_META = {
+    CRITICAL: { label: 'Crítico', pillClass: 'tcc-pill-red' },
+    MAJOR: { label: 'Atenção', pillClass: 'tcc-pill-amber' },
+    MINOR: { label: 'Atenção', pillClass: 'tcc-pill-amber' },
+    WARNING: { label: 'Aviso', pillClass: 'tcc-pill-amber' },
+    INDETERMINATE: { label: 'Aviso', pillClass: 'tcc-pill-neutral' }
   };
 
   // Estado do Mapa (Fase 2)
@@ -217,6 +249,18 @@ self.onInit = function () {
       .replace(/</g, '&lt;')
       .replace(/>/g, '&gt;')
       .replace(/"/g, '&quot;');
+  }
+
+  function formatRelativeTime(ts) {
+    if (!ts) return '--';
+    const diffMs = Math.max(0, Date.now() - Number(ts));
+    const mins = Math.floor(diffMs / 60000);
+    if (mins < 1) return 'agora';
+    if (mins < 60) return `há ${mins}m`;
+    const hours = Math.floor(mins / 60);
+    if (hours < 24) return `há ${hours}h`;
+    const days = Math.floor(hours / 24);
+    return `há ${days}d`;
   }
 
   function formatBattery(device) {
@@ -492,12 +536,214 @@ self.onInit = function () {
           : `${silentCount} sem reporte nas últimas 24h`;
     }
 
-    // Atualizar resumo nos placeholders (Fase 2 / Fase 3)
+    // Atualizar resumo no cabeçalho do mapa e da central
     els.mapGeoPill.textContent = `${k.geoAssets} georreferenciado${k.geoAssets === 1 ? '' : 's'}`;
-    if (els.centerPlaceholderDesc) {
-      els.centerPlaceholderDesc.textContent =
-        `Base carregada: ${k.totalAlarms} alarme(s), ${k.assetProfileCount} perfil(is) de ativo e ${k.totalDevices} datalogger(s).`;
+    if (els.tabCountAlarms) els.tabCountAlarms.textContent = k.totalAlarms;
+    if (els.tabCountProfiles) els.tabCountProfiles.textContent = k.assetProfileCount;
+    if (els.tabCountDevices) els.tabCountDevices.textContent = k.totalDevices;
+    if (els.centerSummaryPill) {
+      els.centerSummaryPill.textContent = `${k.totalAlarms} alarme${k.totalAlarms === 1 ? '' : 's'} · ${k.totalDevices} Sirius`;
     }
+  }
+
+  // --- FASE 3: CENTRAL OPERACIONAL EM ABAS ---
+  function switchTab(tabKey, withFlash) {
+    centerState.activeTab = tabKey;
+    els.tabButtons.forEach((btn) => {
+      const isMatch = btn.getAttribute('data-tab') === tabKey;
+      btn.classList.toggle('is-active', isMatch);
+      btn.setAttribute('aria-selected', isMatch ? 'true' : 'false');
+      if (isMatch && withFlash) {
+        btn.classList.remove('is-flash');
+        void btn.offsetWidth;
+        btn.classList.add('is-flash');
+        setTimeout(() => btn.classList.remove('is-flash'), 450);
+      }
+    });
+
+    const panes = {
+      alarms: els.paneAlarms,
+      profiles: els.paneProfiles,
+      devices: els.paneDevices
+    };
+    Object.keys(panes).forEach((key) => {
+      const pane = panes[key];
+      if (!pane) return;
+      const active = key === tabKey;
+      pane.hidden = !active;
+      pane.classList.toggle('is-active', active);
+    });
+  }
+
+  function renderAlarmsTab() {
+    if (!els.paneAlarms) return;
+    if (!state.alarms.length) {
+      els.paneAlarms.innerHTML = '<div class="tcc-list-empty">Nenhum alarme ativo no momento.</div>';
+      return;
+    }
+
+    const assetById = new Map();
+    state.assets.forEach((a) => assetById.set(a.id, a));
+
+    const sorted = state.alarms.slice().sort((a, b) => {
+      const sa = SEVERITY_ORDER[a.severity] ?? 99;
+      const sb = SEVERITY_ORDER[b.severity] ?? 99;
+      if (sa !== sb) return sa - sb;
+      return (b.createdTime || 0) - (a.createdTime || 0);
+    });
+
+    const pinSvg = '<svg class="tcc-svg" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+
+    els.paneAlarms.innerHTML = sorted.map((alarm) => {
+      const sev = SEVERITY_META[alarm.severity] || SEVERITY_META.INDETERMINATE;
+      const origId = alarm.originator && alarm.originator.id;
+      const origName = alarm.originatorName || alarm.originatorLabel || origId || 'Desconhecido';
+      const asset = origId ? assetById.get(origId) : null;
+      const hasGeo = Boolean(asset && asset.hasCoords);
+      const clickAttr = hasGeo ? `data-locate-asset="${escapeHtml(asset.id)}"` : '';
+      const clickClass = hasGeo ? 'is-clickable' : '';
+      const locateHtml = hasGeo
+        ? `<span class="tcc-locate-icon" title="Localizar no mapa">${pinSvg}</span>`
+        : '';
+
+      return `
+        <div class="tcc-alarm-row ${clickClass}" ${clickAttr}>
+          <div class="tcc-alarm-main">
+            <div class="tcc-alarm-top">
+              <span class="tcc-pill ${sev.pillClass}">${sev.label}</span>
+              <span class="tcc-alarm-orig" title="${escapeHtml(origName)}">${escapeHtml(origName)}</span>
+            </div>
+            <div class="tcc-alarm-sub" title="${escapeHtml(alarm.type || '')}">${escapeHtml(alarm.type || 'Alarme')}</div>
+          </div>
+          <div class="tcc-alarm-right">
+            <span class="tcc-alarm-age">${escapeHtml(formatRelativeTime(alarm.createdTime))}</span>
+            ${locateHtml}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderProfilesTab() {
+    if (!els.paneProfiles) return;
+    const profiles = Object.keys(state.assetsByProfile)
+      .sort((a, b) => state.assetsByProfile[b].length - state.assetsByProfile[a].length);
+
+    if (!profiles.length) {
+      els.paneProfiles.innerHTML = '<div class="tcc-list-empty">Nenhum tipo de instrumento encontrado.</div>';
+      return;
+    }
+
+    els.paneProfiles.innerHTML = profiles.map((profile) => {
+      const list = state.assetsByProfile[profile];
+      const total = list.length;
+      const crit = list.filter((a) => a.status === 'critical').length;
+      const warn = list.filter((a) => a.status === 'attention').length;
+      const ok = list.filter((a) => a.status === 'normal').length;
+      const geo = list.filter((a) => a.hasCoords).length;
+
+      const okPct = total ? (ok / total) * 100 : 0;
+      const warnPct = total ? (warn / total) * 100 : 0;
+      const critPct = total ? (crit / total) * 100 : 0;
+      const selectedClass = mapState.selectedProfile === profile ? 'is-selected' : '';
+
+      const alertPill = crit > 0
+        ? `<span class="tcc-pill tcc-pill-red">${crit} crítico${crit > 1 ? 's' : ''}</span>`
+        : warn > 0
+          ? `<span class="tcc-pill tcc-pill-amber">${warn} atenção</span>`
+          : `<span class="tcc-pill tcc-pill-green">Sem alarmes</span>`;
+
+      return `
+        <div class="tcc-profile-card ${selectedClass}" data-filter-profile="${escapeHtml(profile)}">
+          <div class="tcc-profile-top">
+            <span class="tcc-profile-name">${escapeHtml(profile)}</span>
+            <span class="tcc-pill tcc-pill-neutral">${total} ativo${total === 1 ? '' : 's'}</span>
+          </div>
+          <div class="tcc-profile-bar" aria-hidden="true">
+            <div class="tcc-bar-ok" style="width:${okPct.toFixed(1)}%"></div>
+            <div class="tcc-bar-warn" style="width:${warnPct.toFixed(1)}%"></div>
+            <div class="tcc-bar-crit" style="width:${critPct.toFixed(1)}%"></div>
+          </div>
+          <div class="tcc-profile-foot">
+            <span>${geo} no mapa</span>
+            ${alertPill}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  async function fetchDeviceSensors(deviceId) {
+    if (centerState.deviceRelationsCache.has(deviceId)) {
+      return centerState.deviceRelationsCache.get(deviceId);
+    }
+    try {
+      const res = await httpGet(`/api/relations/info?fromId=${encodeURIComponent(deviceId)}&fromType=DEVICE`);
+      const list = Array.isArray(res) ? res : [];
+      const sensors = list
+        .filter((r) => r.to && r.to.entityType === 'ASSET')
+        .map((r) => ({
+          id: r.to.id,
+          name: r.toName || r.to.id
+        }));
+      centerState.deviceRelationsCache.set(deviceId, sensors);
+      return sensors;
+    } catch (_) {
+      return [];
+    }
+  }
+
+  function renderDevicesTab() {
+    if (!els.paneDevices) return;
+    if (!state.devices.length) {
+      els.paneDevices.innerHTML = '<div class="tcc-list-empty">Nenhum datalogger cadastrado neste locatário.</div>';
+      return;
+    }
+
+    const sorted = state.devices.slice().sort((a, b) => {
+      if (a.active !== b.active) return a.active ? -1 : 1;
+      return a.name.localeCompare(b.name);
+    });
+
+    els.paneDevices.innerHTML = sorted.map((d) => {
+      const isExpanded = centerState.expandedDeviceId === d.id;
+      const statusPill = d.active
+        ? '<span class="tcc-pill tcc-pill-green">Online</span>'
+        : '<span class="tcc-pill tcc-pill-neutral">Inativo</span>';
+      const battText = formatBattery(d);
+      const battClass = d.lowBattery ? 'tcc-batt-badge is-low' : 'tcc-batt-badge';
+
+      let detailBody = '<span class="tcc-pop-note">Carregando sensores vinculados...</span>';
+      if (centerState.deviceRelationsCache.has(d.id)) {
+        const sensors = centerState.deviceRelationsCache.get(d.id);
+        detailBody = sensors.length
+          ? `<div class="tcc-sensor-chips">${sensors.map((s) => `<span class="tcc-sensor-chip">${escapeHtml(s.name)}</span>`).join('')}</div>`
+          : '<span class="tcc-pop-note">Nenhum sensor vinculado diretamente.</span>';
+      }
+
+      return `
+        <div class="tcc-device-item ${isExpanded ? 'is-expanded' : ''}" data-device-id="${escapeHtml(d.id)}">
+          <button type="button" class="tcc-device-row" data-toggle-device="${escapeHtml(d.id)}">
+            <span class="tcc-device-name" title="${escapeHtml(d.name)}">${escapeHtml(d.name)}</span>
+            <span class="tcc-device-meta">
+              <span class="${battClass}" title="Bateria">${escapeHtml(battText)}</span>
+              ${statusPill}
+            </span>
+          </button>
+          <div class="tcc-device-detail" ${isExpanded ? '' : 'hidden'}>
+            <div><strong>Última comunicação:</strong> ${escapeHtml(formatDateTime(d.lastActivityTime))}</div>
+            <div><strong>Sensores vinculados:</strong></div>
+            ${detailBody}
+          </div>
+        </div>
+      `;
+    }).join('');
+  }
+
+  function renderCenterTabs() {
+    renderAlarmsTab();
+    renderProfilesTab();
+    renderDevicesTab();
   }
 
   // --- FASE 2: MAPA GEOTÉCNICO INTERATIVO (LEAFLET) ---
@@ -879,6 +1125,7 @@ self.onInit = function () {
       state.lastUpdated = new Date();
       enrichAssetStatuses();
       renderKpis();
+      renderCenterTabs();
 
       // Inicializar e atualizar Mapa Geotécnico (Fase 2)
       await initMapIfNeeded();
@@ -1029,15 +1276,83 @@ self.onInit = function () {
   els.btnRetry.addEventListener('click', onRefreshClick);
 
   const cardHandlers = [];
+  const KPI_TO_TAB = {
+    alarms: 'alarms',
+    assets: 'profiles',
+    devices: 'devices',
+    activity: 'profiles'
+  };
+
   els.kpiCards.forEach((card) => {
     const onEnter = () => showPopover(card);
     const onLeave = () => hidePopover();
+    const onClick = () => {
+      const kpiKey = card.getAttribute('data-kpi');
+      const targetTab = KPI_TO_TAB[kpiKey];
+      if (targetTab) {
+        switchTab(targetTab, true);
+      }
+    };
     card.addEventListener('mouseenter', onEnter);
     card.addEventListener('mouseleave', onLeave);
     card.addEventListener('focus', onEnter);
     card.addEventListener('blur', onLeave);
-    cardHandlers.push({ card, onEnter, onLeave });
+    card.addEventListener('click', onClick);
+    cardHandlers.push({ card, onEnter, onLeave, onClick });
   });
+
+  // Event Listeners da Central Operacional (Fase 3)
+  const tabHandlers = [];
+  els.tabButtons.forEach((btn) => {
+    const onTabClick = () => {
+      const tabKey = btn.getAttribute('data-tab');
+      if (tabKey) switchTab(tabKey, false);
+    };
+    btn.addEventListener('click', onTabClick);
+    tabHandlers.push({ btn, onTabClick });
+  });
+
+  const onAlarmRowClick = (e) => {
+    const row = e.target.closest('.tcc-alarm-row[data-locate-asset]');
+    if (!row) return;
+    const assetId = row.getAttribute('data-locate-asset');
+    if (assetId) focusSensorOnMap(assetId);
+  };
+
+  const onProfileCardClick = (e) => {
+    const card = e.target.closest('.tcc-profile-card[data-filter-profile]');
+    if (!card) return;
+    const profile = card.getAttribute('data-filter-profile');
+    if (!profile) return;
+    mapState.selectedProfile = mapState.selectedProfile === profile ? 'ALL' : profile;
+    renderMapFilterPills();
+    renderMapMarkers(true);
+    renderProfilesTab();
+  };
+
+  const onDeviceRowClick = async (e) => {
+    const btn = e.target.closest('button[data-toggle-device]');
+    if (!btn) return;
+    const deviceId = btn.getAttribute('data-toggle-device');
+    if (!deviceId) return;
+    if (centerState.expandedDeviceId === deviceId) {
+      centerState.expandedDeviceId = null;
+      renderDevicesTab();
+      return;
+    }
+    centerState.expandedDeviceId = deviceId;
+    renderDevicesTab();
+    if (!centerState.deviceRelationsCache.has(deviceId)) {
+      await fetchDeviceSensors(deviceId);
+      if (!state.isDestroyed && centerState.expandedDeviceId === deviceId) {
+        renderDevicesTab();
+      }
+    }
+  };
+
+  if (els.paneAlarms) els.paneAlarms.addEventListener('click', onAlarmRowClick);
+  if (els.paneProfiles) els.paneProfiles.addEventListener('click', onProfileCardClick);
+  if (els.paneDevices) els.paneDevices.addEventListener('click', onDeviceRowClick);
 
   root.addEventListener('scroll', hidePopover, { passive: true });
 
@@ -1126,12 +1441,19 @@ self.onInit = function () {
     if (els.searchResults) els.searchResults.removeEventListener('click', onSearchResultClick);
     document.removeEventListener('click', onDocumentClick);
     root.removeEventListener('click', onPopupDetailsClick);
-    cardHandlers.forEach(({ card, onEnter, onLeave }) => {
+    cardHandlers.forEach(({ card, onEnter, onLeave, onClick }) => {
       card.removeEventListener('mouseenter', onEnter);
       card.removeEventListener('mouseleave', onLeave);
       card.removeEventListener('focus', onEnter);
       card.removeEventListener('blur', onLeave);
+      card.removeEventListener('click', onClick);
     });
+    tabHandlers.forEach(({ btn, onTabClick }) => {
+      btn.removeEventListener('click', onTabClick);
+    });
+    if (els.paneAlarms) els.paneAlarms.removeEventListener('click', onAlarmRowClick);
+    if (els.paneProfiles) els.paneProfiles.removeEventListener('click', onProfileCardClick);
+    if (els.paneDevices) els.paneDevices.removeEventListener('click', onDeviceRowClick);
     if (mapState.map) {
       try {
         mapState.map.remove();
