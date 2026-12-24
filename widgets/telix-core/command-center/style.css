@@ -357,7 +357,389 @@
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 16px;
   flex: 1;
-  min-height: 240px;
+  min-height: 520px;
+}
+
+/* --- FASE 2: MAPA GEOTÉCNICO INTERATIVO --- */
+.telix-w-command-center .tcc-map-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--tcc-bg);
+  border-bottom: 1px solid var(--tcc-border);
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-map-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  flex: 1;
+  min-width: 0;
+}
+
+.telix-w-command-center .tcc-filter-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--tcc-border);
+  background: #FFFFFF;
+  color: var(--tcc-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  cursor: pointer;
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease, transform 0.12s ease;
+  white-space: nowrap;
+}
+
+.telix-w-command-center .tcc-filter-pill:hover {
+  border-color: var(--tcc-primary);
+  color: var(--tcc-primary);
+  transform: translateY(-1px);
+}
+
+.telix-w-command-center .tcc-filter-pill.is-active {
+  background: var(--tcc-primary);
+  border-color: var(--tcc-primary);
+  color: #FFFFFF;
+}
+
+.telix-w-command-center .tcc-map-search-wrap {
+  position: relative;
+  width: 210px;
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-search-icon {
+  position: absolute;
+  left: 9px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  color: var(--tcc-subtle);
+  pointer-events: none;
+}
+
+.telix-w-command-center .tcc-map-search {
+  width: 100%;
+  padding: 5px 10px 5px 28px;
+  border-radius: 6px;
+  border: 1px solid var(--tcc-border);
+  background: #FFFFFF;
+  color: var(--tcc-text);
+  font-size: 12px;
+  outline: none;
+  transition: border-color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-map-search:focus {
+  border-color: var(--tcc-primary);
+}
+
+.telix-w-command-center .tcc-search-results {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  max-height: 200px;
+  overflow-y: auto;
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  box-shadow: 0 8px 20px rgba(15, 23, 42, 0.12);
+  z-index: 1200;
+}
+
+.telix-w-command-center .tcc-search-results[hidden] {
+  display: none;
+}
+
+.telix-w-command-center .tcc-search-item {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border: none;
+  border-bottom: 1px solid var(--tcc-gray-bg);
+  background: #FFFFFF;
+  color: var(--tcc-text);
+  font-size: 12px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.telix-w-command-center .tcc-search-item:last-child {
+  border-bottom: none;
+}
+
+.telix-w-command-center .tcc-search-item:hover {
+  background: var(--tcc-bg);
+}
+
+.telix-w-command-center .tcc-search-item-meta {
+  font-size: 11px;
+  color: var(--tcc-subtle);
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-map-stage {
+  position: relative;
+  flex: 1;
+  min-height: 440px;
+  width: 100%;
+  background: #E2E8F0;
+}
+
+.telix-w-command-center .tcc-map-canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+/* Controles Flutuantes (Topo Direito) */
+.telix-w-command-center .tcc-map-controls {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 500;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.telix-w-command-center .tcc-layer-switch {
+  display: inline-flex;
+  background: rgba(255, 255, 255, 0.95);
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  padding: 2px;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+}
+
+.telix-w-command-center .tcc-layer-btn {
+  padding: 4px 9px;
+  border: none;
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tcc-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-layer-btn.is-active {
+  background: var(--tcc-primary);
+  color: #FFFFFF;
+}
+
+.telix-w-command-center .tcc-map-action-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 10px;
+  border-radius: 6px;
+  border: 1px solid #CBD5E1;
+  background: rgba(255, 255, 255, 0.95);
+  color: var(--tcc-text);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  transition: border-color 0.14s ease, color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-map-action-btn:hover {
+  border-color: var(--tcc-primary);
+  color: var(--tcc-primary);
+}
+
+.telix-w-command-center .tcc-map-action-btn .tcc-svg {
+  width: 13px;
+  height: 13px;
+}
+
+/* Legenda Flutuante (Inferior Esquerdo) */
+.telix-w-command-center .tcc-map-legend {
+  position: absolute;
+  bottom: 12px;
+  left: 10px;
+  z-index: 500;
+  display: inline-flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  padding: 6px 10px;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.94);
+  border: 1px solid #CBD5E1;
+  box-shadow: 0 2px 6px rgba(15, 23, 42, 0.12);
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--tcc-text);
+}
+
+.telix-w-command-center .tcc-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.telix-w-command-center .tcc-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  border: 1.5px solid #FFFFFF;
+  box-shadow: 0 0 0 1px rgba(15, 23, 42, 0.18);
+}
+
+.telix-w-command-center .tcc-dot-green { background: #059669; }
+.telix-w-command-center .tcc-dot-amber { background: #D97706; }
+.telix-w-command-center .tcc-dot-red { background: #DC2626; }
+.telix-w-command-center .tcc-dot-gray { background: #64748B; }
+
+/* Fallback Sem Coordenadas */
+.telix-w-command-center .tcc-map-empty {
+  position: absolute;
+  inset: 0;
+  z-index: 600;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 24px;
+  gap: 8px;
+  background: rgba(248, 250, 252, 0.96);
+}
+
+.telix-w-command-center .tcc-map-empty[hidden] {
+  display: none;
+}
+
+.telix-w-command-center .tcc-code {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11.5px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: var(--tcc-gray-bg);
+  color: var(--tcc-text);
+}
+
+/* Tooltip & Popup Leaflet estilizados no Design System Telix */
+.telix-w-command-center .leaflet-tooltip.tcc-map-tooltip {
+  background: #FFFFFF;
+  border: 1px solid #CBD5E1;
+  border-radius: 6px;
+  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
+  padding: 5px 8px;
+  color: var(--tcc-text);
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.telix-w-command-center .tcc-tip-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.telix-w-command-center .tcc-tip-name {
+  font-weight: 600;
+  color: var(--tcc-text);
+}
+
+.telix-w-command-center .leaflet-popup-content-wrapper {
+  border-radius: 8px;
+  border: 1px solid var(--tcc-border);
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  padding: 0;
+}
+
+.telix-w-command-center .leaflet-popup-content {
+  margin: 0;
+  width: 248px !important;
+  font-family: inherit;
+}
+
+.telix-w-command-center .tcc-popup-card {
+  padding: 12px 14px;
+  color: var(--tcc-text);
+}
+
+.telix-w-command-center .tcc-popup-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.telix-w-command-center .tcc-popup-name {
+  margin: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--tcc-text);
+  line-height: 1.25;
+}
+
+.telix-w-command-center .tcc-popup-profile {
+  margin: 2px 0 0;
+  font-size: 11px;
+  color: var(--tcc-subtle);
+}
+
+.telix-w-command-center .tcc-popup-meta {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px 0;
+  border-top: 1px solid var(--tcc-border);
+  border-bottom: 1px solid var(--tcc-border);
+  font-size: 11.5px;
+  color: var(--tcc-muted);
+}
+
+.telix-w-command-center .tcc-popup-meta-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.telix-w-command-center .tcc-popup-mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: var(--tcc-text);
+}
+
+.telix-w-command-center .tcc-popup-actions {
+  margin-top: 10px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.telix-w-command-center .tcc-popup-btn {
+  padding: 5px 12px;
+  border-radius: 6px;
+  border: 1px solid var(--tcc-primary);
+  background: var(--tcc-primary);
+  color: #FFFFFF;
+  font-size: 12px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.telix-w-command-center .tcc-popup-btn:hover {
+  background: var(--tcc-primary-hover);
 }
 
 .telix-w-command-center .tcc-panel {

@@ -58,10 +58,37 @@ self.onInit = function () {
     footActivity: root.querySelector('#tcc-foot-activity'),
 
     mapGeoPill: root.querySelector('#tcc-map-geo-pill'),
-    mapPlaceholderDesc: root.querySelector('#tcc-map-placeholder-desc'),
     centerPlaceholderDesc: root.querySelector('#tcc-center-placeholder-desc'),
     popover: root.querySelector('#tcc-popover'),
-    kpiCards: root.querySelectorAll('.tcc-kpi-card[data-kpi]')
+    kpiCards: root.querySelectorAll('.tcc-kpi-card[data-kpi]'),
+
+    // Fase 2: Mapa Geotécnico
+    mapCanvas: root.querySelector('#tcc-map-canvas'),
+    mapFilters: root.querySelector('#tcc-map-filters'),
+    mapSearch: root.querySelector('#tcc-map-search'),
+    searchResults: root.querySelector('#tcc-search-results'),
+    btnLayerSat: root.querySelector('#tcc-btn-layer-sat'),
+    btnLayerLight: root.querySelector('#tcc-btn-layer-light'),
+    btnFitBounds: root.querySelector('#tcc-btn-fit-bounds'),
+    mapEmpty: root.querySelector('#tcc-map-empty')
+  };
+
+  // Estado do Mapa (Fase 2)
+  const mapState = {
+    map: null,
+    tileLayers: { satellite: null, light: null },
+    activeLayer: 'satellite',
+    markersLayer: null,
+    markersById: new Map(),
+    selectedProfile: 'ALL',
+    hasFittedOnce: false
+  };
+
+  const STATUS_META = {
+    normal: { label: 'Normal', color: '#059669', pillClass: 'tcc-pill-green' },
+    attention: { label: 'Atenção', color: '#D97706', pillClass: 'tcc-pill-amber' },
+    critical: { label: 'Crítico', color: '#DC2626', pillClass: 'tcc-pill-red' },
+    inactive: { label: 'Inativo', color: '#64748B', pillClass: 'tcc-pill-neutral' }
   };
 
   // Controle de subscriptions e listeners para limpeza no onDestroy
@@ -465,12 +492,301 @@ self.onInit = function () {
           : `${silentCount} sem reporte nas últimas 24h`;
     }
 
-    // Atualizar resumo nos placeholders (Fases 2 e 3)
+    // Atualizar resumo nos placeholders (Fase 2 / Fase 3)
     els.mapGeoPill.textContent = `${k.geoAssets} georreferenciado${k.geoAssets === 1 ? '' : 's'}`;
-    els.mapPlaceholderDesc.textContent =
-      `${k.geoAssets} de ${k.totalAssets} instrumento(s) possuem coordenadas válidas prontas para o mapa da Fase 2.`;
-    els.centerPlaceholderDesc.textContent =
-      `Base carregada: ${k.totalAlarms} alarme(s), ${k.assetProfileCount} perfil(is) de ativo e ${k.totalDevices} datalogger(s).`;
+    if (els.centerPlaceholderDesc) {
+      els.centerPlaceholderDesc.textContent =
+        `Base carregada: ${k.totalAlarms} alarme(s), ${k.assetProfileCount} perfil(is) de ativo e ${k.totalDevices} datalogger(s).`;
+    }
+  }
+
+  // --- FASE 2: MAPA GEOTÉCNICO INTERATIVO (LEAFLET) ---
+  function ensureLeaflet() {
+    if (window.L) return Promise.resolve(window.L);
+    return new Promise((resolve, reject) => {
+      if (!document.querySelector('link[data-tcc-leaflet]')) {
+        const link = document.createElement('link');
+        link.rel = 'stylesheet';
+        link.href = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css';
+        link.setAttribute('data-tcc-leaflet', '1');
+        document.head.appendChild(link);
+      }
+      const existingScript = document.querySelector('script[data-tcc-leaflet]');
+      if (existingScript) {
+        existingScript.addEventListener('load', () => resolve(window.L));
+        existingScript.addEventListener('error', reject);
+        return;
+      }
+      const script = document.createElement('script');
+      script.src = 'https://unpkg.com/leaflet@1.9.4/dist/leaflet.js';
+      script.setAttribute('data-tcc-leaflet', '1');
+      script.onload = () => resolve(window.L);
+      script.onerror = reject;
+      document.head.appendChild(script);
+    });
+  }
+
+  function enrichAssetStatuses() {
+    const alarmsByAssetId = new Map();
+    state.alarms.forEach((a) => {
+      const origId = a.originator && a.originator.id;
+      if (!origId) return;
+      if (!alarmsByAssetId.has(origId)) {
+        alarmsByAssetId.set(origId, { total: 0, critical: 0 });
+      }
+      const entry = alarmsByAssetId.get(origId);
+      entry.total += 1;
+      if (a.severity === 'CRITICAL') entry.critical += 1;
+    });
+
+    state.assets.forEach((asset) => {
+      const aInfo = alarmsByAssetId.get(asset.id) || { total: 0, critical: 0 };
+      asset.alarmCount = aInfo.total;
+      asset.criticalAlarmCount = aInfo.critical;
+      if (aInfo.critical > 0) {
+        asset.status = 'critical';
+      } else if (aInfo.total > 0) {
+        asset.status = 'attention';
+      } else if (asset.active24h) {
+        asset.status = 'normal';
+      } else {
+        asset.status = 'inactive';
+      }
+    });
+  }
+
+  async function initMapIfNeeded() {
+    if (mapState.map || state.isDestroyed || !els.mapCanvas) return;
+    const L = await ensureLeaflet();
+    if (state.isDestroyed || mapState.map) return;
+
+    const map = L.map(els.mapCanvas, {
+      center: [-19.92, -43.94],
+      zoom: 5,
+      zoomControl: true,
+      attributionControl: true
+    });
+
+    mapState.tileLayers.satellite = L.tileLayer(
+      'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+      {
+        maxZoom: 19,
+        attribution: 'Tiles &copy; Esri'
+      }
+    );
+
+    mapState.tileLayers.light = L.tileLayer(
+      'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
+      {
+        maxZoom: 19,
+        attribution: '&copy; OpenStreetMap &copy; CARTO'
+      }
+    );
+
+    mapState.tileLayers[mapState.activeLayer].addTo(map);
+    mapState.markersLayer = L.layerGroup().addTo(map);
+    mapState.map = map;
+
+    setTimeout(() => {
+      if (mapState.map && !state.isDestroyed) {
+        mapState.map.invalidateSize();
+      }
+    }, 150);
+  }
+
+  function switchMapLayer(layerKey) {
+    if (!mapState.map || !mapState.tileLayers[layerKey]) return;
+    if (mapState.activeLayer === layerKey) return;
+    const prev = mapState.tileLayers[mapState.activeLayer];
+    if (prev && mapState.map.hasLayer(prev)) {
+      mapState.map.removeLayer(prev);
+    }
+    mapState.tileLayers[layerKey].addTo(mapState.map);
+    mapState.activeLayer = layerKey;
+
+    els.btnLayerSat.classList.toggle('is-active', layerKey === 'satellite');
+    els.btnLayerLight.classList.toggle('is-active', layerKey === 'light');
+  }
+
+  function fitMapBounds() {
+    if (!mapState.map || !window.L) return;
+    const coords = [];
+    mapState.markersById.forEach((marker) => {
+      coords.push(marker.getLatLng());
+    });
+    if (coords.length === 0) return;
+    if (coords.length === 1) {
+      mapState.map.setView(coords[0], 16, { animate: true });
+    } else {
+      const bounds = window.L.latLngBounds(coords);
+      mapState.map.fitBounds(bounds, { padding: [36, 36], maxZoom: 17, animate: true });
+    }
+  }
+
+  function renderMapFilterPills() {
+    if (!els.mapFilters) return;
+    const geoAssets = state.assets.filter((a) => a.hasCoords);
+    const countsByProfile = {};
+    geoAssets.forEach((a) => {
+      countsByProfile[a.profile] = (countsByProfile[a.profile] || 0) + 1;
+    });
+
+    const profiles = Object.keys(countsByProfile).sort((a, b) => countsByProfile[b] - countsByProfile[a]);
+    if (mapState.selectedProfile !== 'ALL' && !countsByProfile[mapState.selectedProfile]) {
+      mapState.selectedProfile = 'ALL';
+    }
+
+    const pills = [
+      `<button type="button" class="tcc-filter-pill ${mapState.selectedProfile === 'ALL' ? 'is-active' : ''}" data-profile="ALL">Todos (${geoAssets.length})</button>`
+    ];
+    profiles.forEach((p) => {
+      const activeClass = mapState.selectedProfile === p ? 'is-active' : '';
+      pills.push(
+        `<button type="button" class="tcc-filter-pill ${activeClass}" data-profile="${escapeHtml(p)}">${escapeHtml(p)} (${countsByProfile[p]})</button>`
+      );
+    });
+
+    els.mapFilters.innerHTML = pills.join('');
+  }
+
+  function buildMarkerPopupHtml(asset) {
+    const meta = STATUS_META[asset.status] || STATUS_META.inactive;
+    const alarmText = asset.alarmCount > 0 ? `${asset.alarmCount} ativo${asset.alarmCount > 1 ? 's' : ''}` : 'Nenhum';
+    const coordsText = `${asset.latitude.toFixed(5)}, ${asset.longitude.toFixed(5)}`;
+    return `
+      <div class="tcc-popup-card">
+        <div class="tcc-popup-head">
+          <div>
+            <h3 class="tcc-popup-name">${escapeHtml(asset.name)}</h3>
+            <p class="tcc-popup-profile">${escapeHtml(asset.profile)}</p>
+          </div>
+          <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
+        </div>
+        <div class="tcc-popup-meta">
+          <div class="tcc-popup-meta-row">
+            <span>Última atividade</span>
+            <span class="tcc-popup-mono">${escapeHtml(formatDateTime(asset.lastActivityTs))}</span>
+          </div>
+          <div class="tcc-popup-meta-row">
+            <span>Alarmes ativos</span>
+            <span class="tcc-popup-mono">${escapeHtml(alarmText)}</span>
+          </div>
+          <div class="tcc-popup-meta-row">
+            <span>Coordenadas</span>
+            <span class="tcc-popup-mono">${escapeHtml(coordsText)}</span>
+          </div>
+        </div>
+        <div class="tcc-popup-actions">
+          <button type="button" class="tcc-popup-btn" data-tcc-details="${escapeHtml(asset.id)}">Ver Detalhes</button>
+        </div>
+      </div>
+    `;
+  }
+
+  function renderMapMarkers(shouldFit) {
+    if (!mapState.map || !mapState.markersLayer || !window.L) return;
+    const L = window.L;
+
+    mapState.markersLayer.clearLayers();
+    mapState.markersById.clear();
+
+    const geoAssets = state.assets.filter((a) => a.hasCoords);
+    if (els.mapEmpty) {
+      els.mapEmpty.hidden = geoAssets.length > 0;
+    }
+
+    const visibleAssets = mapState.selectedProfile === 'ALL'
+      ? geoAssets
+      : geoAssets.filter((a) => a.profile === mapState.selectedProfile);
+
+    visibleAssets.forEach((asset) => {
+      const meta = STATUS_META[asset.status] || STATUS_META.inactive;
+      const marker = L.circleMarker([asset.latitude, asset.longitude], {
+        radius: 7,
+        fillColor: meta.color,
+        color: '#FFFFFF',
+        weight: 2,
+        opacity: 1,
+        fillOpacity: 0.92
+      });
+
+      const tipHtml = `
+        <div class="tcc-tip-row">
+          <span class="tcc-tip-name">${escapeHtml(asset.name)}</span>
+          <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
+        </div>
+      `;
+      marker.bindTooltip(tipHtml, {
+        direction: 'top',
+        offset: [0, -8],
+        className: 'tcc-map-tooltip'
+      });
+
+      marker.bindPopup(buildMarkerPopupHtml(asset), {
+        maxWidth: 280,
+        className: 'tcc-map-popup'
+      });
+
+      marker.on('mouseover', () => marker.setStyle({ radius: 9, weight: 2.5 }));
+      marker.on('mouseout', () => marker.setStyle({ radius: 7, weight: 2 }));
+
+      marker.addTo(mapState.markersLayer);
+      mapState.markersById.set(asset.id, marker);
+    });
+
+    if (shouldFit && visibleAssets.length > 0) {
+      fitMapBounds();
+      mapState.hasFittedOnce = true;
+    }
+  }
+
+  function focusSensorOnMap(assetId) {
+    const asset = state.assets.find((a) => a.id === assetId && a.hasCoords);
+    if (!asset || !mapState.map) return;
+
+    // Se o sensor estiver filtrado fora, voltar para ALL
+    if (mapState.selectedProfile !== 'ALL' && asset.profile !== mapState.selectedProfile) {
+      mapState.selectedProfile = 'ALL';
+      renderMapFilterPills();
+      renderMapMarkers(false);
+    }
+
+    const marker = mapState.markersById.get(asset.id);
+    if (marker) {
+      mapState.map.setView([asset.latitude, asset.longitude], 17, { animate: true });
+      marker.openPopup();
+    }
+  }
+
+  function renderSearchDropdown(term) {
+    if (!els.searchResults) return;
+    const clean = (term || '').trim().toLowerCase();
+    if (!clean) {
+      els.searchResults.hidden = true;
+      els.searchResults.innerHTML = '';
+      return;
+    }
+
+    const matches = state.assets
+      .filter((a) => a.hasCoords && (a.name.toLowerCase().includes(clean) || a.profile.toLowerCase().includes(clean)))
+      .slice(0, 8);
+
+    if (matches.length === 0) {
+      els.searchResults.innerHTML = '<div class="tcc-search-item"><span class="tcc-search-item-meta">Nenhum sensor georreferenciado encontrado</span></div>';
+      els.searchResults.hidden = false;
+      return;
+    }
+
+    els.searchResults.innerHTML = matches.map((a) => {
+      const meta = STATUS_META[a.status] || STATUS_META.inactive;
+      return `
+        <button type="button" class="tcc-search-item" data-sensor-id="${escapeHtml(a.id)}">
+          <span>${escapeHtml(a.name)}</span>
+          <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
+        </button>
+      `;
+    }).join('');
+    els.searchResults.hidden = false;
   }
 
   // --- ORQUESTRAÇÃO PRINCIPAL ---
@@ -561,7 +877,15 @@ self.onInit = function () {
       };
 
       state.lastUpdated = new Date();
+      enrichAssetStatuses();
       renderKpis();
+
+      // Inicializar e atualizar Mapa Geotécnico (Fase 2)
+      await initMapIfNeeded();
+      if (!state.isDestroyed) {
+        renderMapFilterPills();
+        renderMapMarkers(!mapState.hasFittedOnce);
+      }
 
       els.statusDot.className = 'tcc-status-dot is-ok';
       els.lastUpdated.textContent = `Atualizado às ${formatTime(state.lastUpdated)}`;
@@ -717,6 +1041,73 @@ self.onInit = function () {
 
   root.addEventListener('scroll', hidePopover, { passive: true });
 
+  // Event Listeners do Mapa (Fase 2)
+  const onLayerSatClick = () => switchMapLayer('satellite');
+  const onLayerLightClick = () => switchMapLayer('light');
+  const onFitBoundsClick = () => fitMapBounds();
+
+  const onFilterClick = (e) => {
+    const btn = e.target.closest('.tcc-filter-pill');
+    if (!btn) return;
+    const profile = btn.getAttribute('data-profile');
+    if (!profile || profile === mapState.selectedProfile) return;
+    mapState.selectedProfile = profile;
+    renderMapFilterPills();
+    renderMapMarkers(true);
+  };
+
+  const onSearchInput = (e) => renderSearchDropdown(e.target.value);
+  const onSearchKeyDown = (e) => {
+    if (e.key === 'Enter') {
+      const firstBtn = els.searchResults && els.searchResults.querySelector('.tcc-search-item[data-sensor-id]');
+      if (firstBtn) {
+        const id = firstBtn.getAttribute('data-sensor-id');
+        focusSensorOnMap(id);
+        els.searchResults.hidden = true;
+      }
+    } else if (e.key === 'Escape' && els.searchResults) {
+      els.searchResults.hidden = true;
+    }
+  };
+
+  const onSearchResultClick = (e) => {
+    const btn = e.target.closest('.tcc-search-item[data-sensor-id]');
+    if (!btn) return;
+    const id = btn.getAttribute('data-sensor-id');
+    const asset = state.assets.find((a) => a.id === id);
+    if (asset && els.mapSearch) els.mapSearch.value = asset.name;
+    els.searchResults.hidden = true;
+    focusSensorOnMap(id);
+  };
+
+  const onDocumentClick = (e) => {
+    if (els.searchResults && !e.target.closest('.tcc-map-search-wrap')) {
+      els.searchResults.hidden = true;
+    }
+  };
+
+  const onPopupDetailsClick = (e) => {
+    const btn = e.target.closest('button[data-tcc-details]');
+    if (!btn) return;
+    const assetId = btn.getAttribute('data-tcc-details');
+    const asset = state.assets.find((a) => a.id === assetId);
+    if (asset) {
+      root.dispatchEvent(new CustomEvent('tcc:select-sensor', { detail: asset }));
+    }
+  };
+
+  if (els.btnLayerSat) els.btnLayerSat.addEventListener('click', onLayerSatClick);
+  if (els.btnLayerLight) els.btnLayerLight.addEventListener('click', onLayerLightClick);
+  if (els.btnFitBounds) els.btnFitBounds.addEventListener('click', onFitBoundsClick);
+  if (els.mapFilters) els.mapFilters.addEventListener('click', onFilterClick);
+  if (els.mapSearch) {
+    els.mapSearch.addEventListener('input', onSearchInput);
+    els.mapSearch.addEventListener('keydown', onSearchKeyDown);
+  }
+  if (els.searchResults) els.searchResults.addEventListener('click', onSearchResultClick);
+  document.addEventListener('click', onDocumentClick);
+  root.addEventListener('click', onPopupDetailsClick);
+
   // Armazena referência para limpeza no onDestroy
   self._tccCleanup = function () {
     state.isDestroyed = true;
@@ -724,12 +1115,29 @@ self.onInit = function () {
     els.btnRefresh.removeEventListener('click', onRefreshClick);
     els.btnRetry.removeEventListener('click', onRefreshClick);
     root.removeEventListener('scroll', hidePopover);
+    if (els.btnLayerSat) els.btnLayerSat.removeEventListener('click', onLayerSatClick);
+    if (els.btnLayerLight) els.btnLayerLight.removeEventListener('click', onLayerLightClick);
+    if (els.btnFitBounds) els.btnFitBounds.removeEventListener('click', onFitBoundsClick);
+    if (els.mapFilters) els.mapFilters.removeEventListener('click', onFilterClick);
+    if (els.mapSearch) {
+      els.mapSearch.removeEventListener('input', onSearchInput);
+      els.mapSearch.removeEventListener('keydown', onSearchKeyDown);
+    }
+    if (els.searchResults) els.searchResults.removeEventListener('click', onSearchResultClick);
+    document.removeEventListener('click', onDocumentClick);
+    root.removeEventListener('click', onPopupDetailsClick);
     cardHandlers.forEach(({ card, onEnter, onLeave }) => {
       card.removeEventListener('mouseenter', onEnter);
       card.removeEventListener('mouseleave', onLeave);
       card.removeEventListener('focus', onEnter);
       card.removeEventListener('blur', onLeave);
     });
+    if (mapState.map) {
+      try {
+        mapState.map.remove();
+      } catch (_) {}
+      mapState.map = null;
+    }
     activeSubscriptions.forEach((sub) => {
       try {
         sub.unsubscribe();
@@ -742,6 +1150,9 @@ self.onInit = function () {
     const width = root.clientWidth || window.innerWidth;
     root.classList.toggle('tcc-tablet', width < 1024 && width >= 640);
     root.classList.toggle('tcc-mobile', width < 640);
+    if (mapState.map) {
+      mapState.map.invalidateSize();
+    }
   }
 
   self._tccOnResize = updateResponsiveClasses;

@@ -134,7 +134,7 @@
 
   <!-- Grid Principal: 60% Mapa (Fase 2) / 40% Central em Abas (Fase 3) -->
   <main class="tcc-main-grid">
-    <!-- Coluna Esquerda (60%) -->
+    <!-- Coluna Esquerda (60%) — Mapa Geotécnico Interativo (Fase 2) -->
     <section class="tcc-panel tcc-panel-map" aria-label="Mapa Geotécnico">
       <div class="tcc-panel-header">
         <div class="tcc-panel-title-wrap">
@@ -147,17 +147,70 @@
         </div>
         <span class="tcc-pill tcc-pill-neutral" id="tcc-map-geo-pill">0 georreferenciados</span>
       </div>
-      <div class="tcc-placeholder-body">
-        <div class="tcc-placeholder-icon">
-          <svg class="tcc-svg tcc-svg-xl" viewBox="0 0 24 24">
-            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
-            <circle cx="12" cy="10" r="3" />
-          </svg>
+
+      <!-- Barra de Filtros Dinâmicos + Busca Rápida -->
+      <div class="tcc-map-toolbar">
+        <div class="tcc-map-filters" id="tcc-map-filters" role="group" aria-label="Filtrar por tipo de instrumento">
+          <button type="button" class="tcc-filter-pill is-active" data-profile="ALL">Todos (0)</button>
         </div>
-        <p class="tcc-placeholder-title">Mapa Interativo — Fase 2</p>
-        <p class="tcc-placeholder-desc" id="tcc-map-placeholder-desc">
-          Auto-descoberta pronta. Os instrumentos com coordenadas serão plotados aqui com filtros por tipo e status.
-        </p>
+        <div class="tcc-map-search-wrap">
+          <svg class="tcc-svg tcc-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            class="tcc-map-search"
+            id="tcc-map-search"
+            placeholder="Buscar sensor no mapa..."
+            autocomplete="off"
+          />
+          <div class="tcc-search-results" id="tcc-search-results" hidden></div>
+        </div>
+      </div>
+
+      <!-- Container do Mapa Leaflet -->
+      <div class="tcc-map-stage">
+        <div class="tcc-map-canvas" id="tcc-map-canvas"></div>
+
+        <!-- Controles Flutuantes (Canto Superior Direito) -->
+        <div class="tcc-map-controls" aria-label="Controles do mapa">
+          <div class="tcc-layer-switch" role="group" aria-label="Camada do mapa">
+            <button type="button" class="tcc-layer-btn is-active" id="tcc-btn-layer-sat" data-layer="satellite">Satélite</button>
+            <button type="button" class="tcc-layer-btn" id="tcc-btn-layer-light" data-layer="light">Claro</button>
+          </div>
+          <button type="button" class="tcc-map-action-btn" id="tcc-btn-fit-bounds" title="Centralizar em todos os pinos">
+            <svg class="tcc-svg" viewBox="0 0 24 24">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+            <span>Centralizar</span>
+          </button>
+        </div>
+
+        <!-- Legenda Flutuante (Canto Inferior Esquerdo) -->
+        <div class="tcc-map-legend" aria-label="Legenda de status">
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-green"></i>Normal</span>
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-amber"></i>Atenção</span>
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-red"></i>Crítico</span>
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-gray"></i>Inativo</span>
+        </div>
+
+        <!-- Fallback Limpo (Sem coordenadas) -->
+        <div class="tcc-map-empty" id="tcc-map-empty" hidden>
+          <div class="tcc-placeholder-icon">
+            <svg class="tcc-svg tcc-svg-xl" viewBox="0 0 24 24">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+          </div>
+          <p class="tcc-placeholder-title">Nenhum instrumento georreferenciado</p>
+          <p class="tcc-placeholder-desc">
+            Adicione os atributos <code class="tcc-code">latitude</code> e <code class="tcc-code">longitude</code> aos ativos para visualizá-los no mapa.
+          </p>
+        </div>
       </div>
     </section>
 

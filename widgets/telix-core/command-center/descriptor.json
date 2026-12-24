@@ -8,7 +8,16 @@
     "type": "static",
     "sizeX": 24,
     "sizeY": 14,
-    "resources": [],
+    "resources": [
+      {
+        "url": "https://unpkg.com/leaflet@1.9.4/dist/leaflet.css",
+        "isModule": false
+      },
+      {
+        "url": "https://unpkg.com/leaflet@1.9.4/dist/leaflet.js",
+        "isModule": false
+      }
+    ],
     "settingsDirective": "tb-html-card-widget-settings",
     "defaultConfig": "{\"datasources\":[{\"type\":\"static\",\"name\":\"function\",\"dataKeys\":[{\"name\":\"f(x)\",\"type\":\"function\",\"label\":\"Random\",\"color\":\"#0077C8\",\"settings\":{},\"_hash\":0.15479322438769105,\"funcBody\":\"return 0;\"}]}],\"timewindow\":{\"realtime\":{\"timewindowMs\":60000}},\"showTitle\":false,\"backgroundColor\":\"#F8FAFC\",\"color\":\"#0F172A\",\"padding\":\"0px\",\"settings\":{},\"title\":\"Telix Command Center\",\"dropShadow\":false}"
   },
@@ -24,7 +33,7 @@
     "id": "13814000-1dd2-11b2-8080-808080808080"
   },
   "scada": false,
-  "version": 6,
+  "version": 7,
   "tags": [
     "telix",
     "command-center",
