@@ -8,6 +8,18 @@ self.onInit = function () {
 
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
 
+  // Configurações do Widget (Fase 4 — Settings Schema)
+  const rawSettings = ctx.settings || {};
+  const settings = {
+    defaultMapLayer: rawSettings.defaultMapLayer === 'streets' ? 'light' : 'satellite',
+    showDataloggersTab: rawSettings.showDataloggersTab !== false,
+    autoRefreshSeconds:
+      typeof rawSettings.autoRefreshSeconds === 'number' && rawSettings.autoRefreshSeconds >= 0
+        ? rawSettings.autoRefreshSeconds
+        : 60
+  };
+  let autoRefreshTimer = null;
+
   // Estado global do Command Center (pronto para ser consumido nas Fases 2 e 3)
   const state = {
     isDestroyed: false,
@@ -109,7 +121,7 @@ self.onInit = function () {
   const mapState = {
     map: null,
     tileLayers: { satellite: null, light: null },
-    activeLayer: 'satellite',
+    activeLayer: settings.defaultMapLayer,
     markersLayer: null,
     markersById: new Map(),
     selectedProfile: 'ALL',
@@ -434,13 +446,19 @@ self.onInit = function () {
   // --- RENDERIZAÇÃO DOS KPIS ---
   function setLoadingUI(loading) {
     state.isLoading = loading;
+    const isInitial = loading && !state.lastUpdated;
     root.classList.toggle('is-loading', loading);
+    root.classList.toggle('is-initial-loading', isInitial);
     els.btnRefresh.disabled = loading;
     els.btnRefresh.classList.toggle('is-spinning', loading);
     if (loading) {
       els.statusDot.className = 'tcc-status-dot is-loading';
       els.lastUpdated.textContent = 'Sincronizando...';
       els.errorBanner.hidden = true;
+      if (isInitial && els.paneAlarms) {
+        els.paneAlarms.innerHTML =
+          '<div class="tcc-skeleton-row"></div><div class="tcc-skeleton-row"></div><div class="tcc-skeleton-row"></div><div class="tcc-skeleton-row"></div>';
+      }
     }
   }
 
@@ -830,6 +848,10 @@ self.onInit = function () {
     );
 
     mapState.tileLayers[mapState.activeLayer].addTo(map);
+    if (els.btnLayerSat && els.btnLayerLight) {
+      els.btnLayerSat.classList.toggle('is-active', mapState.activeLayer === 'satellite');
+      els.btnLayerLight.classList.toggle('is-active', mapState.activeLayer === 'light');
+    }
     mapState.markersLayer = L.layerGroup().addTo(map);
     mapState.map = map;
 
@@ -1247,17 +1269,25 @@ self.onInit = function () {
     const popRect = els.popover.getBoundingClientRect();
     const margin = 12;
 
-    // Alinhar horizontalmente ao centro do card, com clamp para nunca vazar da tela
-    let left = cardRect.left + (cardRect.width - popRect.width) / 2;
+    // Alinhamento inteligente: 1º KPI à esquerda, 4º KPI à direita, intermediários centralizados
+    let left;
+    if (kpiKey === 'assets') {
+      left = cardRect.left;
+    } else if (kpiKey === 'activity') {
+      left = cardRect.right - popRect.width;
+    } else {
+      left = cardRect.left + (cardRect.width - popRect.width) / 2;
+    }
+
     const maxLeft = window.innerWidth - popRect.width - margin;
     if (left < margin) left = margin;
     if (left > maxLeft) left = Math.max(margin, maxLeft);
 
-    // Posicionar abaixo do card (ou acima se não couber)
-    let top = cardRect.bottom + 8;
-    if (top + popRect.height > window.innerHeight - margin) {
-      top = Math.max(margin, cardRect.top - popRect.height - 8);
-    }
+    // Posicionar sempre abaixo do card (KPIs ficam no topo, evitando colisão com a barra azul do Telix)
+    const top = cardRect.bottom + 8;
+    const availHeight = Math.max(180, window.innerHeight - top - margin);
+    els.popover.style.maxHeight = `${Math.round(availHeight)}px`;
+    els.popover.style.overflowY = 'auto';
 
     els.popover.style.left = `${Math.round(left)}px`;
     els.popover.style.top = `${Math.round(top)}px`;
@@ -1279,9 +1309,16 @@ self.onInit = function () {
   const KPI_TO_TAB = {
     alarms: 'alarms',
     assets: 'profiles',
-    devices: 'devices',
+    devices: settings.showDataloggersTab ? 'devices' : 'profiles',
     activity: 'profiles'
   };
+
+  // Aplicar visibilidade da aba Dataloggers conforme settingsSchema
+  if (!settings.showDataloggersTab) {
+    const devTabBtn = root.querySelector('#tcc-tab-devices');
+    if (devTabBtn) devTabBtn.hidden = true;
+    if (els.paneDevices) els.paneDevices.hidden = true;
+  }
 
   els.kpiCards.forEach((card) => {
     const onEnter = () => showPopover(card);
@@ -1454,6 +1491,10 @@ self.onInit = function () {
     if (els.paneAlarms) els.paneAlarms.removeEventListener('click', onAlarmRowClick);
     if (els.paneProfiles) els.paneProfiles.removeEventListener('click', onProfileCardClick);
     if (els.paneDevices) els.paneDevices.removeEventListener('click', onDeviceRowClick);
+    if (autoRefreshTimer) {
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = null;
+    }
     if (mapState.map) {
       try {
         mapState.map.remove();
@@ -1472,6 +1513,10 @@ self.onInit = function () {
     const width = root.clientWidth || window.innerWidth;
     root.classList.toggle('tcc-tablet', width < 1024 && width >= 640);
     root.classList.toggle('tcc-mobile', width < 640);
+    if (autoRefreshTimer) {
+      clearInterval(autoRefreshTimer);
+      autoRefreshTimer = null;
+    }
     if (mapState.map) {
       mapState.map.invalidateSize();
     }
@@ -1479,6 +1524,15 @@ self.onInit = function () {
 
   self._tccOnResize = updateResponsiveClasses;
   updateResponsiveClasses();
+
+  // Auto-refresh configurável (Fase 4)
+  if (settings.autoRefreshSeconds > 0) {
+    autoRefreshTimer = setInterval(() => {
+      if (!state.isDestroyed && !state.isLoading) {
+        loadAllData();
+      }
+    }, settings.autoRefreshSeconds * 1000);
+  }
 
   // Carga inicial
   loadAllData();

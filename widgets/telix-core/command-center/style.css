@@ -1150,8 +1150,37 @@
 }
 
 /* Estado de Loading Skeleton */
-.telix-w-command-center.is-loading .tcc-kpi-value {
-  opacity: 0.45;
+.telix-w-command-center.is-initial-loading .tcc-kpi-value,
+.telix-w-command-center.is-initial-loading .tcc-kpi-foot {
+  color: transparent !important;
+  background: linear-gradient(90deg, #E2E8F0 25%, #F1F5F9 50%, #E2E8F0 75%);
+  background-size: 200% 100%;
+  animation: tcc-shimmer 1.2s ease-in-out infinite;
+  border-radius: 4px;
+  user-select: none;
+}
+
+.telix-w-command-center.is-initial-loading .tcc-kpi-value {
+  min-width: 56px;
+  display: inline-block;
+}
+
+.telix-w-command-center.is-loading:not(.is-initial-loading) .tcc-kpi-value {
+  opacity: 0.55;
+}
+
+.telix-w-command-center .tcc-skeleton-row {
+  height: 46px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, #F1F5F9 25%, #F8FAFC 50%, #F1F5F9 75%);
+  background-size: 200% 100%;
+  animation: tcc-shimmer 1.2s ease-in-out infinite;
+  border: 1px solid var(--tcc-border);
+}
+
+@keyframes tcc-shimmer {
+  0% { background-position: 200% 0; }
+  100% { background-position: -200% 0; }
 }
 
 @keyframes tcc-spin {
@@ -1260,6 +1289,12 @@
 
 .telix-w-command-center.tcc-tablet .tcc-main-grid {
   grid-template-columns: 1fr;
+}
+
+.telix-w-command-center.tcc-tablet .tcc-panel,
+.telix-w-command-center.tcc-mobile .tcc-panel {
+  height: 480px;
+  min-height: 420px;
 }
 
 .telix-w-command-center.tcc-mobile .tcc-kpi-grid {
