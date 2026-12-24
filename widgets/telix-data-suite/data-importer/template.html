@@ -1,0 +1,463 @@
+<div class="ti-widget-card" id="ti-importer-root">
+    <!-- CABEÇALHO PADRONIZADO (ESTILO TELIX DATA SUITE) -->
+    <div class="ti-header">
+        <div class="ti-header-top">
+            <div class="ti-title">
+                <span class="ti-badge">Telix Data Importer</span>
+                <h3>Importação e Auditoria de Séries Temporais (CSV)</h3>
+            </div>
+
+            <div class="ti-header-right">
+                <div class="ti-bypass-pill" title="Atenção: Os dados inseridos por esta ferramenta são gravados diretamente no banco de dados (endpoint ANY) e NÃO acionam cálculos da Cadeia de Regras (Rule Chain).">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                    <span><b>ATENÇÃO:</b> Gravação Direta no Banco (Não passa pela Cadeia de Regras)</span>
+                </div>
+            </div>
+        </div>
+        <div class="ti-subtitle">Injeção histórica em lote para Sensores (Assets) e Dataloggers (Devices) com validação pré-voo, gráfico comparativo, revisão de outliers e fila de recuperação</div>
+    </div>
+
+    <div class="ti-body">
+        <!-- PASSO 1: BARRA DE DESTINO E FORMATO DA PLANILHA (CARDS EM DESTAQUE) -->
+        <div class="ti-mode-bar" id="ti-mode-bar">
+            <!-- Seletor de Categoria de Equipamento (ASSET vs DEVICE) -->
+            <div class="ti-entity-box">
+                <span class="ti-box-label">
+                    1. Destino dos Dados
+                    <span class="ti-help ti-help-down ti-help-right" data-tip="SENSORES (Assets): Instrumentos finais onde ficam as grandezas calculadas (ex: Piezômetro, Medidor de Vazão, Inclinômetro).&#10;&#10;DATALOGGERS (Devices): Equipamentos de aquisição onde ficam as leituras brutas de canal (ex: s1d1, s1d2, bateria).">?</span>
+                </span>
+                <div class="ti-entity-switch" id="ti-entity-tabs">
+                    <button type="button" class="ti-entity-btn active" data-entity="ASSET" id="ti-tab-asset">
+                        <svg class="ti-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 0 1 0 2.83 2 2 0 0 1-2.83 0l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 0 1-2 2 2 2 0 0 1-2-2v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 0 1-2.83 0 2 2 0 0 1 0-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 0 1-2-2 2 2 0 0 1 2-2h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 0 1 0-2.83 2 2 0 0 1 2.83 0l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 0 1 2-2 2 2 0 0 1 2 2v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 0 1 2.83 0 2 2 0 0 1 0 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 0 1 2 2 2 2 0 0 1-2 2h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
+                        <span>Sensores (Assets)</span>
+                    </button>
+                    <button type="button" class="ti-entity-btn" data-entity="DEVICE" id="ti-tab-device">
+                        <svg class="ti-svg" viewBox="0 0 24 24"><rect x="2" y="2" width="20" height="8" rx="2" ry="2"/><rect x="2" y="14" width="20" height="8" rx="2" ry="2"/><line x1="6" y1="6" x2="6.01" y2="6"/><line x1="6" y1="18" x2="6.01" y2="18"/></svg>
+                        <span>Dataloggers (Devices)</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Cards Grandes de Seleção de Modo (Tabular vs Matriz) -->
+            <div class="ti-format-box" id="ti-mode-tabs-wrap">
+                <span class="ti-box-label">
+                    2. Formato da Planilha CSV (Como suas colunas estão organizadas?)
+                    <span class="ti-help ti-help-down" data-tip="TABULAR: Você escolhe 1 equipamento abaixo e cada coluna do CSV é uma variável diferente dele (ex: cota, vazao, temperatura).&#10;&#10;MATRIZ: Você digita 1 variável única abaixo (ex: cota) e cada coluna do CSV tem o nome exato de um equipamento diferente (ex: PZ-01, PZ-02).">?</span>
+                </span>
+                <div class="ti-mode-cards" id="ti-mode-tabs">
+                    <!-- Card Modo Tabular -->
+                    <button type="button" class="ti-mode-card active" data-mode="single-entity" id="ti-tab-single">
+                        <div class="ti-mode-card-icon">
+                            <svg class="ti-svg ti-svg-lg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                        </div>
+                        <div class="ti-mode-card-content">
+                            <div class="ti-mode-card-title">
+                                <span>Modo Tabular (1 Equipamento × N Chaves)</span>
+                                <span class="ti-mode-check-dot"></span>
+                            </div>
+                            <div class="ti-mode-card-desc">Colunas = Chaves de Telemetria &nbsp;•&nbsp; Ex: <code>Data_Hora ; cota ; vazao</code></div>
+                        </div>
+                    </button>
+
+                    <!-- Card Modo Matriz -->
+                    <button type="button" class="ti-mode-card" data-mode="multi-entity" id="ti-tab-multi">
+                        <div class="ti-mode-card-icon">
+                            <svg class="ti-svg ti-svg-lg" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/></svg>
+                        </div>
+                        <div class="ti-mode-card-content">
+                            <div class="ti-mode-card-title">
+                                <span>Modo Matriz (N Equipamentos × 1 Chave)</span>
+                                <span class="ti-mode-check-dot"></span>
+                            </div>
+                            <div class="ti-mode-card-desc">Colunas = Nomes dos Equipamentos &nbsp;•&nbsp; Ex: <code>Data_Hora ; PZ-01 ; PZ-02</code></div>
+                        </div>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Botão de Download do Modelo CSV Contextual -->
+            <div class="ti-template-box">
+                <span class="ti-box-label">Planilha de Exemplo</span>
+                <button type="button" class="ti-btn ti-btn-outline ti-btn-template" id="ti-btn-template" title="Baixa uma planilha CSV já preenchida com as colunas reais para o modo e equipamento/filtro selecionados.">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="12" y1="18" x2="12" y2="12"/><polyline points="9 15 12 18 15 15"/></svg>
+                    <span id="ti-btn-template-label">Baixar Modelo CSV</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- PASSO 2: SELEÇÃO DE EQUIPAMENTO / CHAVE E PARÂMETROS DE LEITURA -->
+        <div class="ti-row">
+            <div class="ti-field" style="flex: 1.1;">
+                <label>
+                    <span id="ti-lbl-type">3. Filtrar Tipo de Sensor</span>
+                    <span class="ti-help ti-help-down ti-help-right" data-tip="Filtra a lista de equipamentos pela categoria cadastrada no Telix. No Modo Matriz, também seleciona quais equipamentos entrarão no Modelo CSV.">?</span>
+                </label>
+                <select id="ti-entity-type-select" class="ti-input">
+                    <option value="ALL">Carregando...</option>
+                </select>
+            </div>
+
+            <!-- Campos do Modo Tabular (1 Equipamento Alvo) -->
+            <div class="ti-field" id="ti-field-search" style="flex: 1.1;">
+                <label>
+                    <span>4. Buscar por Nome</span>
+                    <span class="ti-help ti-help-down" data-tip="Digite parte do nome do equipamento para filtrar rapidamente o seletor ao lado (ex: PZ-01).">?</span>
+                </label>
+                <input type="text" id="ti-entity-search" class="ti-input" placeholder="Digite ex: PZ-01...">
+            </div>
+
+            <div class="ti-field" id="ti-field-select" style="flex: 1.9;">
+                <label>
+                    <span id="ti-lbl-entity-select">5. Selecionar Sensor Alvo (Asset) <span class="ti-req">*</span></span>
+                    <span class="ti-help ti-help-down" data-tip="Escolha o equipamento que receberá as variáveis do CSV. O widget listará as chaves atuais dele e buscará os dados do banco para comparação no gráfico.">?</span>
+                </label>
+                <select id="ti-entity-select" class="ti-input">
+                    <option value="">Carregando equipamentos...</option>
+                </select>
+            </div>
+
+            <!-- Campo do Modo Matriz (1 Chave de Telemetria Única) -->
+            <div class="ti-field" id="ti-field-matrix-key" style="flex: 2.3; display: none;">
+                <label>
+                    <span>4. Chave de Telemetria Destino (Timeseries Key) <span class="ti-req">*</span></span>
+                    <span class="ti-help ti-help-down" data-tip="No Modo Matriz, cada coluna do CSV é o nome de um equipamento e todos os valores numéricos serão gravados nesta chave única (não use espaços).">?</span>
+                </label>
+                <input type="text" id="ti-input-ts-key" class="ti-input" placeholder="Digite ou selecione a variável (ex: cota, vazao, nivel_agua, s1d1)..." list="ti-ts-key-suggestions" autocomplete="off">
+                <datalist id="ti-ts-key-suggestions">
+                    <option value="vazao"></option>
+                    <option value="cota"></option>
+                    <option value="nivel_agua"></option>
+                    <option value="pressao"></option>
+                    <option value="deslocamento"></option>
+                    <option value="precipitacao"></option>
+                    <option value="temperatura"></option>
+                    <option value="leitura_manual"></option>
+                    <option value="s1d1"></option>
+                    <option value="s1d2"></option>
+                </datalist>
+            </div>
+
+            <div class="ti-field" style="flex: 0.9; min-width: 145px;">
+                <label>
+                    <span>Fuso da Planilha</span>
+                    <span class="ti-help ti-help-down ti-help-left" data-tip="Fuso horário em que as datas da planilha foram registradas. Caso a planilha tenha apenas data (sem hora), o sistema padroniza 12:00:00 UTC.">?</span>
+                </label>
+                <select id="ti-select-tz" class="ti-input">
+                    <option value="-3" selected>UTC-03:00 (Brasília)</option>
+                    <option value="-4">UTC-04:00 (Manaus)</option>
+                    <option value="0">UTC+00:00 (UTC)</option>
+                    <option value="local">Horário do Navegador</option>
+                </select>
+            </div>
+
+            <div class="ti-field" style="flex: 0.85; min-width: 135px;">
+                <label>
+                    <span>Codificação</span>
+                    <span class="ti-help ti-help-down ti-help-left" data-tip="UTF-8 é o padrão universal. Selecione ANSI / Excel BR caso nomes de equipamentos com acento venham do Excel em português.">?</span>
+                </label>
+                <select id="ti-select-encoding" class="ti-input">
+                    <option value="UTF-8" selected>UTF-8 (Padrão)</option>
+                    <option value="windows-1252">ANSI / Excel BR</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- BANNER DE DIAGNÓSTICO DE CONTEXTO, VÍNCULOS E AUTO-DETECÇÃO DE MODO -->
+        <div id="ti-context-box" class="ti-context-box ti-neutral">
+            Selecione um equipamento acima ou arraste uma planilha CSV para iniciar o diagnóstico.
+        </div>
+
+        <!-- PASSO 3: UPLOAD DO ARQUIVO CSV + FILTRO DINÂMICO DE LIMITES FÍSICOS (OUTLIERS) -->
+        <div class="ti-workbench-row">
+            <!-- Dropzone Compacto -->
+            <div class="ti-drop-compact" id="ti-drop-zone" title="Clique para selecionar um arquivo .CSV ou .TXT do computador ou arraste-o para esta área">
+                <div class="ti-drop-icon">
+                    <svg class="ti-svg ti-svg-xl" style="opacity:1;" viewBox="0 0 24 24">
+                        <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+                        <polyline points="14 2 14 8 20 8"/>
+                        <line x1="12" y1="18" x2="12" y2="12"/>
+                        <polyline points="9 15 12 18 15 15"/>
+                    </svg>
+                </div>
+                <div class="ti-drop-info">
+                    <div class="ti-drop-main" id="ti-drop-title">Arraste e solte sua planilha <b>.CSV</b> aqui ou <u>clique para selecionar do computador</u></div>
+                    <div class="ti-drop-sub" id="ti-drop-subtitle">1ª Coluna: Data/Hora (DD/MM/YYYY ou YYYY-MM-DD) • 2ª+ Colunas: Chaves de Telemetria • Separador automático (; , TAB)</div>
+                </div>
+                <div class="ti-drop-file-pill" id="ti-file-pill" style="display: none;">
+                    <span id="ti-file-pill-text">0 pts</span>
+                </div>
+            </div>
+
+            <!-- Caixa de Filtro de Limites Físicos (Outliers) -->
+            <div class="ti-outlier-card">
+                <div class="ti-outlier-top">
+                    <span class="ti-outlier-title">
+                        <svg class="ti-svg" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+                        <span id="ti-outlier-box-title">Filtro de Limites Físicos (Outliers Opcional)</span>
+                        <span class="ti-help ti-help-down ti-help-left" data-tip="Define a faixa aceitável (Mínimo e Máximo) para bloquear erros de digitação.&#10;&#10;Os limites aparecem como linhas vermelhas tracejadas no gráfico. Você pode forçar a inclusão de qualquer outlier real na aba 'Inspeção de Dados & Outliers'.">?</span>
+                    </span>
+                    <span id="ti-outlier-badge" class="ti-outlier-badge" style="display: none;">0 retidos</span>
+                </div>
+                <div class="ti-outlier-list" id="ti-outliers-container">
+                    <div class="ti-outlier-placeholder">Carregue uma planilha CSV para configurar limites Mín / Máx (visualizados em tempo real no gráfico).</div>
+                </div>
+            </div>
+        </div>
+
+        <!-- PASSO 4: BARRA DE AÇÕES PRINCIPAIS E RECUPERAÇÃO DE FALHAS (DLQ) -->
+        <div class="ti-actions">
+            <button type="button" id="ti-btn-import" class="ti-btn ti-btn-primary" disabled title="Abre o modal de revisão final para confirmar e gravar as leituras aprovadas diretamente no banco de dados.">
+                <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                <span id="ti-btn-import-label">Confirmar e Importar Dados (0 pts)</span>
+            </button>
+
+            <button type="button" id="ti-btn-stop" class="ti-btn ti-btn-danger" disabled title="Interrompe imediatamente o envio dos próximos lotes HTTP.">
+                <svg class="ti-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+                <span>Parar</span>
+            </button>
+
+            <button type="button" id="ti-btn-clear-file" class="ti-btn ti-btn-secondary" style="display: none;" title="Remove a planilha atual para carregar outro arquivo CSV mantendo o equipamento/modo selecionado.">
+                <svg class="ti-svg" viewBox="0 0 24 24"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
+                <span>Trocar Arquivo CSV</span>
+            </button>
+
+            <button type="button" id="ti-btn-reset" class="ti-btn ti-btn-ghost" title="Limpa arquivo, filtros, limites de outliers e restaura as configurações iniciais.">
+                <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                <span>Resetar Consulta</span>
+            </button>
+
+            <div class="ti-dlq-group">
+                <button type="button" id="ti-btn-retry-dlq" class="ti-btn ti-btn-warning" style="display: none;" title="Reenvia exclusivamente os lotes que falharam com erro HTTP ou oscilação de rede.">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    <span id="ti-btn-retry-dlq-label">Reenviar Lotes c/ Falha (0)</span>
+                </button>
+                <button type="button" id="ti-btn-dlq-csv" class="ti-btn ti-btn-outline-danger" style="display: none;" title="Baixa uma planilha CSV contendo os pontos que falharam após 3 tentativas HTTP.">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span id="ti-btn-dlq-csv-label">Baixar Falhas (.CSV)</span>
+                </button>
+                <button type="button" id="ti-btn-audit-log" class="ti-btn ti-btn-outline" style="display: none;" title="Baixa o relatório completo de auditoria (.TXT) com diagnóstico das colunas, outliers e log HTTP.">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>
+                    <span>Relatório de Auditoria (.TXT)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 5. PAINEL DE KPIS DE DIAGNÓSTICO PRÉ-VOO (DRY-RUN) + CHIPS DE COLUNAS -->
+        <div id="ti-diagnostics-panel" class="ti-diagnostics-panel" style="display: none;">
+            <div class="ti-kpi-grid">
+                <div class="ti-kpi-box ti-kpi-ok" title="Quantidade de leituras válidas (incluindo eventuais outliers marcados manualmente para inclusão) prontas para gravação.">
+                    <span class="ti-kpi-label">Prontas p/ Gravar</span>
+                    <span id="ti-kpi-valid" class="ti-kpi-val">0</span>
+                </div>
+                <div class="ti-kpi-box ti-kpi-info" title="No Modo Tabular: chaves válidas identificadas no cabeçalho. No Modo Matriz: equipamentos do cabeçalho encontrados no cadastro do Telix.">
+                    <span class="ti-kpi-label" id="ti-kpi-col-label">Chaves Válidas</span>
+                    <span id="ti-kpi-cols" class="ti-kpi-val">0/0</span>
+                </div>
+                <div class="ti-kpi-box ti-kpi-warn" title="Leituras bloqueadas pelo Filtro de Limites Físicos. Clique na aba 'Inspeção de Dados & Outliers' abaixo caso queira revisar ou forçar a inclusão de alguma.">
+                    <span class="ti-kpi-label">Outliers Retidos</span>
+                    <span id="ti-kpi-outliers" class="ti-kpi-val">0</span>
+                </div>
+                <div class="ti-kpi-box ti-kpi-err" title="Erros de formatação (textos inválidos ou datas corrompidas) e total de células em branco ignoradas.">
+                    <span class="ti-kpi-label">Erros / Vazias</span>
+                    <span id="ti-kpi-errors" class="ti-kpi-val">0 / 0</span>
+                </div>
+                <div class="ti-kpi-box" title="Intervalo de tempo entre a primeira e a última medição válida encontrada na planilha.">
+                    <span class="ti-kpi-label">Período da Planilha</span>
+                    <span id="ti-kpi-period" class="ti-kpi-val ti-kpi-period-val">--</span>
+                </div>
+            </div>
+
+            <div class="ti-chips-strip">
+                <span class="ti-chips-strip-lbl" id="ti-chips-strip-lbl">Status das Colunas:</span>
+                <div class="ti-sensor-chips" id="ti-header-chips"></div>
+                <span class="ti-seco-pill" id="ti-seco-note" style="display: none;" title="Medições preenchidas com a palavra 'seco' serão gravadas automaticamente como booleano sensor_seco: true.">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                    <span>Leituras <b>"seco"</b> → <code>sensor_seco: true</code></span>
+                </span>
+            </div>
+        </div>
+
+        <!-- 6. BARRA DE PROGRESSO HTTP E ETA -->
+        <div id="ti-progress-area" class="ti-progress-area" style="display: none;">
+            <div class="ti-progress-info">
+                <span id="ti-progress-text">0 / 0 lotes (0%)</span>
+                <span id="ti-eta-text">ETA: Calculando...</span>
+            </div>
+            <div class="ti-progress-bar-bg">
+                <div id="ti-progress-bar-fill" class="ti-progress-bar-fill"></div>
+            </div>
+        </div>
+
+        <!-- 7. ÁREA DE MONITORAMENTO COM 3 ABAS (GRÁFICO + INSPEÇÃO/OUTLIERS + TERMINAL) -->
+        <div id="ti-monitor-section" class="ti-monitor-section">
+            <div class="ti-tabs-bar">
+                <div class="ti-tabs-left">
+                    <button type="button" id="ti-tab-btn-chart" class="ti-tab-btn ti-tab-active">
+                        <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        <span>Gráfico (Planilha × Banco)</span>
+                    </button>
+                    <button type="button" id="ti-tab-btn-data" class="ti-tab-btn">
+                        <svg class="ti-svg" viewBox="0 0 24 24"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="16" y2="17"/></svg>
+                        <span>Inspeção de Dados & Outliers</span>
+                        <span id="ti-data-badge" class="ti-tab-badge ti-badge-warn" style="display: none;">0</span>
+                    </button>
+                    <button type="button" id="ti-tab-btn-term" class="ti-tab-btn">
+                        <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                        <span>Terminal de Diagnóstico</span>
+                        <span id="ti-term-badge" class="ti-tab-badge ti-badge-err" style="display: none;">0</span>
+                    </button>
+                </div>
+
+                <div class="ti-tabs-right">
+                    <!-- Ações contextuais: Gráfico -->
+                    <div id="ti-chart-actions" class="ti-tab-actions">
+                        <label class="ti-mini-check" title="Consulta o Telix e plota em linha tracejada os dados que JÁ existem no banco para o mesmo período, permitindo verificar continuidade ou sobreposição.">
+                            <input type="checkbox" id="ti-chk-db-overlay" checked>
+                            <span>Sobrepor Banco Atual</span>
+                        </label>
+                        <label class="ti-mini-check" title="Plota as linhas vermelhas tracejadas de limite Mín/Máx e marca cada outlier retido com um X vermelho no gráfico.">
+                            <input type="checkbox" id="ti-chk-show-outliers" checked>
+                            <span>Exibir Outliers / Limites</span>
+                        </label>
+                        <label class="ti-mini-check" title="Normaliza cada curva entre 0% e 100% no eixo vertical para comparar variáveis de grandezas diferentes (os valores reais continuam no tooltip).">
+                            <input type="checkbox" id="ti-chk-indep-scale">
+                            <span>Escala Independente</span>
+                        </label>
+                        <button type="button" id="ti-btn-refresh-db" class="ti-btn-link" title="Recarregar dados atuais do banco de dados no gráfico">
+                            <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                            <span>Atualizar Banco</span>
+                        </button>
+                        <button type="button" id="ti-btn-expand-chart" class="ti-btn-expand" title="Expandir área de monitoramento em tela cheia dentro do widget (Atalho: ESC)">
+                            <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            <span>Expandir</span>
+                        </button>
+                    </div>
+
+                    <!-- Ações contextuais: Inspeção de Dados & Outliers -->
+                    <div id="ti-data-actions" class="ti-tab-actions" style="display: none;">
+                        <button type="button" id="ti-btn-export-discards" class="ti-btn-link" style="display: none;" title="Baixa um relatório CSV contendo todos os outliers e erros retidos com seus respectivos números de linha e motivos">
+                            <svg class="ti-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Exportar Retidos (.CSV)</span>
+                        </button>
+                        <button type="button" id="ti-btn-expand-data" class="ti-btn-expand" title="Expandir tabelas em tela cheia dentro do widget (Atalho: ESC)">
+                            <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            <span>Expandir</span>
+                        </button>
+                    </div>
+
+                    <!-- Ações contextuais: Terminal -->
+                    <div id="ti-term-actions" class="ti-tab-actions" style="display: none;">
+                        <button type="button" id="ti-btn-clear-term" class="ti-btn-link" title="Limpa as mensagens exibidas no terminal abaixo">
+                            <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            <span>Limpar Terminal</span>
+                        </button>
+                        <button type="button" id="ti-btn-expand-term" class="ti-btn-expand" title="Expandir terminal em tela cheia dentro do widget (Atalho: ESC)">
+                            <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            <span>Expandir</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAINEL 1: GRÁFICO INTERATIVO (PLANILHA CSV × BANCO DE DADOS) -->
+            <div id="ti-pane-chart" class="ti-tab-pane">
+                <div class="ti-chart-toolbar">
+                    <div class="ti-keys-chips-wrap">
+                        <span class="ti-chips-label" id="ti-chart-series-label">Séries para Plotagem:</span>
+                        <div id="ti-chart-keys-chips" class="ti-chips-list">
+                            <span class="ti-chips-placeholder">Carregue uma planilha CSV ou selecione um equipamento acima para visualizar as séries.</span>
+                        </div>
+                    </div>
+                    <div id="ti-chart-meta" class="ti-chart-meta"></div>
+                </div>
+
+                <div id="ti-canvas-container" class="ti-canvas-container">
+                    <canvas id="ti-live-canvas"></canvas>
+                    <div id="ti-chart-empty" class="ti-chart-empty">
+                        <svg class="ti-svg ti-svg-xl" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        <span id="ti-chart-empty-text">Arraste uma planilha CSV para inspecionar visualmente as curvas, picos, limites de outliers e dados existentes no banco antes de gravar.</span>
+                    </div>
+                    <div id="ti-chart-tooltip" class="ti-chart-tooltip" style="display: none;"></div>
+                </div>
+
+                <div id="ti-chart-legend" class="ti-chart-legend"></div>
+            </div>
+
+            <!-- PAINEL 2: INSPEÇÃO DE DADOS (AMOSTRA 20 LINHAS) & REVISÃO MANUAL DE OUTLIERS -->
+            <div id="ti-pane-data" class="ti-tab-pane" style="display: none;">
+                <div class="ti-data-split">
+                    <!-- Tabela de Revisão Manual de Outliers e Erros Retidos -->
+                    <div id="ti-discard-section" class="ti-discard-section" style="display: none;">
+                        <div class="ti-discard-header">
+                            <span class="ti-discard-title">
+                                <svg class="ti-svg" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                                <span><b>Outliers e Leituras Retidas:</b> Marque a caixinha caso queira forçar a inclusão de algum outlier real (erros de sintaxe/data permanecem bloqueados):</span>
+                            </span>
+                        </div>
+                        <div class="ti-table-wrapper">
+                            <table class="ti-table">
+                                <thead>
+                                    <tr>
+                                        <th style="width: 36px; text-align: center;">
+                                            <input type="checkbox" id="ti-chk-all-outliers" title="Marcar ou desmarcar todos os outliers recuperáveis">
+                                        </th>
+                                        <th>Linha</th>
+                                        <th>Data/Hora</th>
+                                        <th>Coluna (Alvo / Chave)</th>
+                                        <th>Valor Lido</th>
+                                        <th>Diagnóstico / Motivo da Retenção</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="ti-discard-tbody"></tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- Tabela de Pré-visualização das 20 Primeiras Linhas Interpretadas -->
+                    <div class="ti-preview-section">
+                        <div class="ti-preview-header">
+                            <span class="ti-preview-title">Pré-visualização da Interpretação (Primeiras 20 Linhas da Planilha)</span>
+                            <span class="ti-preview-hint">Valores já convertidos com fuso horário e normalização decimal</span>
+                        </div>
+                        <div class="ti-table-wrapper">
+                            <table class="ti-table" id="ti-preview-table">
+                                <thead id="ti-preview-thead"></thead>
+                                <tbody id="ti-preview-tbody">
+                                    <tr><td class="ti-cell-empty" style="text-align:center; padding: 18px;">Nenhuma planilha carregada no momento.</td></tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- PAINEL 3: TERMINAL DE DIAGNÓSTICO E AUDITORIA -->
+            <div id="ti-pane-term" class="ti-tab-pane" style="display: none;">
+                <div id="ti-terminal" class="ti-terminal"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- MODAL DE CONFIRMAÇÃO DE SEGURANÇA ANTES DA GRAVAÇÃO -->
+    <div id="ti-confirm-overlay" class="ti-modal-overlay" style="display: none;">
+        <div class="ti-modal-card">
+            <div class="ti-modal-header">
+                <span class="ti-modal-icon">
+                    <svg class="ti-svg ti-svg-lg" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                </span>
+                <div>
+                    <div class="ti-modal-title" id="ti-modal-title">Revisão Final antes da Gravação no Banco</div>
+                    <div class="ti-modal-subtitle">Confira atentamente o destino, as variáveis e o volume das séries temporais</div>
+                </div>
+            </div>
+            <div id="ti-modal-body" class="ti-modal-body"></div>
+            <div class="ti-modal-footer">
+                <button type="button" id="ti-modal-cancel" class="ti-btn ti-btn-outline">Voltar e Revisar</button>
+                <button type="button" id="ti-modal-confirm" class="ti-btn ti-btn-primary">
+                    <svg class="ti-svg" viewBox="0 0 24 24"><polyline points="20 6 9 17 4 12"/></svg>
+                    <span>Sim, Gravar no Banco</span>
+                </button>
+            </div>
+        </div>
+    </div>
+</div>

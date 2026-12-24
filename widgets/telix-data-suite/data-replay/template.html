@@ -1,0 +1,370 @@
+<div class="ts-widget-card">
+    <div class="ts-header">
+        <div class="ts-header-top">
+            <div class="ts-title">
+                <span class="ts-badge">Telix Data Replay</span>
+                <h3>Reprocessamento de Sensores</h3>
+            </div>
+            <div class="ts-limit-badge" title="A API do Telix retorna até 5.000 pontos por requisição. Este widget pagina automaticamente cada chave de forma independente (até 20 lotes / 100.000 leituras por chave).">
+                <svg class="ts-svg" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12.01" y2="8"/></svg>
+                <span>Paginação automática: 5.000 pts/lote (Máx: 100k/chave)</span>
+            </div>
+        </div>
+        <div class="ts-subtitle">Busca reversa de canal, auditoria de qualidade, reinjeção no Datalogger e auditoria Antes × Depois</div>
+    </div>
+
+    <div class="ts-body">
+        <!-- 1. Filtros e Seleção do Sensor -->
+        <div class="ts-row">
+            <div class="ts-field" style="flex: 1;">
+                <label>
+                    1. Filtrar Tipo de Sensor
+                    <span class="ts-help ts-help-down ts-help-right" data-tip="Filtra a lista de sensores pela categoria cadastrada no Telix (ex: Piezômetro, Inclinômetro, Medidor de Nível, Barômetro).">?</span>
+                </label>
+                <select id="ts-asset-type" class="ts-input">
+                    <option value="ALL">Todos os Tipos</option>
+                </select>
+            </div>
+            <div class="ts-field" style="flex: 1.5;">
+                <label>
+                    2. Buscar / Filtrar Nome
+                    <span class="ts-help ts-help-down" data-tip="Digite parte do nome do sensor para filtrar rapidamente a lista ao lado (ex: INA-01).">?</span>
+                </label>
+                <input type="text" id="ts-asset-search" class="ts-input" placeholder="Digite ex: INA-01...">
+            </div>
+            <div class="ts-field" style="flex: 2;">
+                <label>
+                    3. Selecionar Sensor
+                    <span class="ts-help ts-help-down ts-help-left" data-tip="Escolha o sensor que precisa ter os dados recalculados. O widget descobrirá automaticamente em qual Datalogger e canal (1 a 4) ele está ligado.">?</span>
+                </label>
+                <select id="ts-asset-select" class="ts-input">
+                    <option value="">Carregando sensores...</option>
+                </select>
+            </div>
+        </div>
+
+        <!-- 2. Diagnóstico da Relação (Datalogger & Canal) -->
+        <div id="ts-relation-box" class="ts-relation-box ts-neutral">
+            Selecione um sensor acima para rastrear o Datalogger (Originador) e o canal vinculado.
+        </div>
+
+        <!-- 3. Período, Cadência e Filtro de Qualidade -->
+        <div class="ts-row">
+            <div class="ts-field">
+                <label>
+                    Data/Hora Inicial
+                    <span class="ts-help ts-help-down ts-help-right" data-tip="Início do intervalo histórico que será extraído do Datalogger e reenviado para a cadeia de regras.">?</span>
+                </label>
+                <input type="datetime-local" id="ts-start-date" class="ts-input">
+            </div>
+            <div class="ts-field">
+                <label>
+                    Data/Hora Final
+                    <span class="ts-help ts-help-down" data-tip="Fim do intervalo histórico que será extraído e reprocessado.">?</span>
+                </label>
+                <input type="datetime-local" id="ts-end-date" class="ts-input">
+            </div>
+            <div class="ts-field" style="max-width: 190px;">
+                <label>
+                    Velocidade (EPS)
+                    <span class="ts-help ts-help-down" data-tip="Eventos Por Segundo: controla quantas medidas por segundo serão enviadas à Rule Chain. Use 1 ou 2 req/s se a Rule Chain depender de ordem/estado; 5 req/s para equilíbrio seguro; 20-25 req/s pode gerar timeouts na fila.">?</span>
+                </label>
+                <select id="ts-eps" class="ts-input">
+                    <option value="1">1 req/s (Sequencial)</option>
+                    <option value="2">2 req/s (Muito Seguro)</option>
+                    <option value="5" selected>5 req/s (Seguro)</option>
+                    <option value="10">10 req/s (Padrão)</option>
+                    <option value="20">20 req/s (Rápido)</option>
+                    <option value="25">25 req/s (Máximo)</option>
+                </select>
+            </div>
+            <div class="ts-field" style="min-width: 245px; flex: 1.2;">
+                <label>
+                    Auditoria de Dados
+                    <span class="ts-help ts-help-down ts-help-left" data-tip="MARCADO: Retém leituras com 1º dado vazio, 2º dado negativo (ex: erro de temperatura) ou 2º dado ausente em sensores duplos, permitindo revisar antes de enviar.&#10;&#10;DESMARCADO: Modo Bruto. Reinjeta todas as leituras que possuam ao menos um valor válido.">?</span>
+                </label>
+                <div class="ts-filter-box">
+                    <label class="ts-checkbox-label">
+                        <input type="checkbox" id="ts-quality-filter" checked>
+                        <span>Ativar Filtro de Qualidade</span>
+                    </label>
+                    <div id="ts-filter-hint" class="ts-filter-hint ts-hint-active"></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- 4. Botões de Ação Principais -->
+        <div class="ts-actions">
+            <button id="ts-btn-preview" class="ts-btn ts-btn-secondary" disabled
+                    title="Consulta o banco de dados sem alterar nada. Mostra quantas leituras existem no período e separa eventuais leituras defeituosas para sua revisão.">
+                <svg class="ts-svg" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>
+                <span>1. Analisar Período (Preview)</span>
+            </button>
+            <button id="ts-btn-start" class="ts-btn ts-btn-primary" disabled
+                    title="Abre a confirmação para escolher a variável de auditoria e reinjetar as leituras aprovadas no Datalogger (Originador).">
+                <svg class="ts-svg" viewBox="0 0 24 24"><polygon points="5 3 19 12 5 21 5 3"/></svg>
+                <span id="ts-btn-start-label">2. Confirmar e Reinjetar (0)</span>
+            </button>
+            <button id="ts-btn-stop" class="ts-btn ts-btn-danger" disabled
+                    title="Interrompe o reenvio imediatamente após o pacote atual.">
+                <svg class="ts-svg" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1"/></svg>
+                <span>Parar</span>
+            </button>
+            <button id="ts-btn-reset" class="ts-btn ts-btn-ghost"
+                    title="Limpa o sensor selecionado, filtros, painel de preview, gráfico e auditoria para iniciar uma nova consulta (não apaga o terminal).">
+                <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></svg>
+                <span>Resetar Consulta</span>
+            </button>
+
+            <div class="ts-dlq-group" style="margin-left: auto; display: flex; gap: 8px; flex-wrap: wrap;">
+                <button id="ts-btn-retry-audit" class="ts-btn ts-btn-warning" style="display: none;"
+                        title="Reenvia em velocidade mais segura apenas os pontos que ficaram ausentes ou inalterados na variável auditada.">
+                    <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    <span id="ts-btn-retry-audit-label">Reenviar Divergentes (0)</span>
+                </button>
+                <button id="ts-btn-retry-dlq" class="ts-btn ts-btn-outline-warning" style="display: none;"
+                        title="Tenta reenviar imediatamente apenas os pacotes que retornaram erro HTTP na última execução.">
+                    <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                    <span id="ts-btn-retry-dlq-label">Reenviar Falhas HTTP (0)</span>
+                </button>
+                <button id="ts-btn-dlq" class="ts-btn ts-btn-outline-danger" style="display: none;"
+                        title="Baixa uma planilha CSV contendo os pacotes JSON que falharam com erro HTTP após 3 tentativas.">
+                    <svg class="ts-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                    <span id="ts-btn-dlq-label">Falhas CSV (0)</span>
+                </button>
+            </div>
+        </div>
+
+        <!-- 5. Painel de Pré-visualização e Revisão de Descartes -->
+        <div id="ts-preview-panel" class="ts-preview-panel" style="display: none;">
+            <div class="ts-kpi-grid">
+                <div class="ts-kpi-box" title="Total bruto de timestamps encontrados no Datalogger dentro da janela de data/hora escolhida.">
+                    <span class="ts-kpi-label">Leituras Encontradas</span>
+                    <span id="ts-kpi-total" class="ts-kpi-val">0</span>
+                </div>
+                <div class="ts-kpi-box ts-kpi-ok" title="Quantidade de pacotes válidos (somados aos que você marcar manualmente na tabela abaixo) que serão enviados à Rule Chain.">
+                    <span class="ts-kpi-label">Prontas para Reinjeção</span>
+                    <span id="ts-kpi-ready" class="ts-kpi-val">0</span>
+                </div>
+                <div class="ts-kpi-box ts-kpi-warn" title="Leituras bloqueadas pelo Filtro de Qualidade que NÃO serão enviadas (a menos que você as selecione na tabela abaixo).">
+                    <span class="ts-kpi-label">Retidas pelo Filtro</span>
+                    <span id="ts-kpi-discarded" class="ts-kpi-val">0</span>
+                </div>
+                <div class="ts-kpi-box" title="Indica se o canal opera apenas com o dado primário (d1) ou se também utiliza o dado secundário (d2, ex: temperatura).">
+                    <span class="ts-kpi-label">Perfil Detectado</span>
+                    <span id="ts-kpi-profile" class="ts-kpi-val" style="font-size: 13px;">--</span>
+                </div>
+            </div>
+
+            <!-- Tabela de itens descartados para revisão manual -->
+            <div id="ts-discard-section" class="ts-discard-section" style="display: none;">
+                <div class="ts-discard-header">
+                    <span class="ts-discard-title">
+                        <svg class="ts-svg" viewBox="0 0 24 24"><path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+                        <span><b>Leituras Retidas pelo Filtro de Qualidade:</b> Marque a caixinha caso queira forçar a inclusão de alguma leitura (medidas com ambos os dados vazios ficam bloqueadas):</span>
+                    </span>
+                    <div class="ts-discard-actions">
+                        <button id="ts-btn-export-disc" class="ts-btn-link" title="Baixa um relatório CSV com todas as leituras retidas e o motivo de cada bloqueio para auditoria.">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Exportar Descartes (.CSV)</span>
+                        </button>
+                    </div>
+                </div>
+                <div class="ts-table-wrapper">
+                    <table class="ts-table">
+                        <thead>
+                            <tr>
+                                <th style="width: 36px; text-align: center;">
+                                    <input type="checkbox" id="ts-chk-all-disc" title="Marcar ou desmarcar todas as leituras recuperáveis">
+                                </th>
+                                <th>Data/Hora da Leitura</th>
+                                <th id="ts-th-d1">Dado 1 (d1)</th>
+                                <th id="ts-th-d2">Dado 2 (d2)</th>
+                                <th>Motivo da Retenção</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ts-discard-tbody"></tbody>
+                    </table>
+                </div>
+            </div>
+        </div>
+
+        <!-- 6. Barra de Progresso e ETA -->
+        <div id="ts-progress-area" class="ts-progress-area" style="display: none;">
+            <div class="ts-progress-info">
+                <span id="ts-progress-text">0 / 0 pacotes (0%)</span>
+                <span id="ts-eta-text">ETA: Calculando...</span>
+            </div>
+            <div class="ts-progress-bar-bg">
+                <div id="ts-progress-bar-fill" class="ts-progress-bar-fill"></div>
+            </div>
+        </div>
+
+        <!-- 7. Área de Monitoramento com 3 Abas (Gráfico + Auditoria Antes×Depois + Terminal) -->
+        <div id="ts-monitor-section" class="ts-monitor-section">
+            <div class="ts-tabs-bar">
+                <div class="ts-tabs-left">
+                    <button type="button" id="ts-tab-chart" class="ts-tab-btn ts-tab-active">
+                        <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        <span>Gráfico ao Vivo (Sensor)</span>
+                        <span id="ts-live-pill" class="ts-live-pill" style="display: none;">
+                            <span class="ts-live-dot"></span>
+                            <span>AO VIVO</span>
+                        </span>
+                    </button>
+                    <button type="button" id="ts-tab-audit" class="ts-tab-btn">
+                        <svg class="ts-svg" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                        <span>Auditoria (Antes × Depois)</span>
+                        <span id="ts-audit-badge" class="ts-audit-badge" style="display: none;">OK</span>
+                    </button>
+                    <button type="button" id="ts-tab-terminal" class="ts-tab-btn">
+                        <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
+                        <span>Terminal de Diagnóstico</span>
+                        <span id="ts-term-badge" class="ts-term-badge" style="display: none;">0</span>
+                    </button>
+                </div>
+
+                <div class="ts-tabs-right">
+                    <!-- Ações contextuais: Gráfico -->
+                    <div id="ts-chart-header-actions" class="ts-tab-actions">
+                        <label class="ts-mini-check" title="Exibe a curva original capturada antes do início da reinjeção em linha tracejada para comparação visual.">
+                            <input type="checkbox" id="ts-chk-baseline" checked>
+                            <span>Comparar Antes</span>
+                        </label>
+                        <label class="ts-mini-check" title="Normaliza cada variável entre 0% e 100% no eixo vertical para comparar grandezas diferentes (ex: cota e temperatura). Os valores reais continuam no tooltip.">
+                            <input type="checkbox" id="ts-chk-indep-scale">
+                            <span>Escala Independente</span>
+                        </label>
+                        <button type="button" id="ts-btn-refresh-chart" class="ts-btn-link" title="Atualizar dados do gráfico agora">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                            <span>Atualizar</span>
+                        </button>
+                        <button type="button" id="ts-btn-expand-chart" class="ts-btn-expand" title="Expandir área de monitoramento em tela cheia dentro do widget (Atalho: ESC)">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            <span>Expandir</span>
+                        </button>
+                    </div>
+
+                    <!-- Ações contextuais: Auditoria -->
+                    <div id="ts-audit-header-actions" class="ts-tab-actions" style="display: none;">
+                        <button type="button" id="ts-btn-audit-recheck" class="ts-btn-link" style="display: none;"
+                                title="Consulta novamente o sensor e revalida contra o snapshot original (sem reenviar pacotes)">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                            <span>Re-auditar</span>
+                        </button>
+                        <button type="button" id="ts-btn-audit-retry" class="ts-btn ts-btn-warning ts-btn-xs" style="display: none;"
+                                title="Reenviar apenas os pontos pendentes em velocidade mais segura">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="23 4 23 10 17 10"/><polyline points="1 20 1 14 7 14"/><path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15"/></svg>
+                            <span id="ts-btn-audit-retry-label">Reenviar Divergentes (0)</span>
+                        </button>
+                        <button type="button" id="ts-btn-audit-export" class="ts-btn-link" style="display: none;"
+                                title="Exportar relatório CSV dos pontos pendentes na auditoria">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+                            <span>Exportar CSV</span>
+                        </button>
+                        <button type="button" id="ts-btn-expand-audit" class="ts-btn-expand" title="Expandir área de auditoria em tela cheia dentro do widget (Atalho: ESC)">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            <span>Expandir</span>
+                        </button>
+                    </div>
+
+                    <!-- Ações contextuais: Terminal -->
+                    <div id="ts-term-header-actions" class="ts-tab-actions" style="display: none;">
+                        <button type="button" id="ts-btn-clear" class="ts-btn-link" title="Apaga exclusivamente o histórico de mensagens do terminal abaixo">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
+                            <span>Limpar Terminal</span>
+                        </button>
+                        <button type="button" id="ts-btn-expand-term" class="ts-btn-expand" title="Expandir terminal em tela cheia dentro do widget (Atalho: ESC)">
+                            <svg class="ts-svg" viewBox="0 0 24 24"><polyline points="15 3 21 3 21 9"/><polyline points="9 21 3 21 3 15"/><line x1="21" y1="3" x2="14" y2="10"/><line x1="3" y1="21" x2="10" y2="14"/></svg>
+                            <span>Expandir</span>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Painel 1: Gráfico ao Vivo -->
+            <div id="ts-pane-chart" class="ts-tab-pane">
+                <div class="ts-chart-toolbar">
+                    <div class="ts-keys-chips-wrap">
+                        <span class="ts-chips-label">Variáveis do Sensor:</span>
+                        <div id="ts-chart-keys-chips" class="ts-chips-list">
+                            <span class="ts-chips-placeholder">Selecione um sensor acima para carregar as variáveis.</span>
+                        </div>
+                    </div>
+                    <div id="ts-chart-meta" class="ts-chart-meta"></div>
+                </div>
+
+                <div id="ts-canvas-container" class="ts-canvas-container">
+                    <canvas id="ts-live-canvas"></canvas>
+                    <div id="ts-chart-empty" class="ts-chart-empty">
+                        <svg class="ts-svg ts-svg-xl" viewBox="0 0 24 24"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+                        <span id="ts-chart-empty-text">Selecione um sensor para visualizar a série temporal calculada.</span>
+                    </div>
+                    <div id="ts-chart-tooltip" class="ts-chart-tooltip" style="display: none;"></div>
+                </div>
+
+                <div id="ts-chart-legend" class="ts-chart-legend"></div>
+            </div>
+
+            <!-- Painel 2: Auditoria Pós-Reinjeção (Variável Escolhida — Antes × Depois) -->
+            <div id="ts-pane-audit" class="ts-tab-pane" style="display: none;">
+                <div class="ts-audit-toolbar">
+                    <div class="ts-audit-select-wrap">
+                        <label for="ts-audit-key-select" class="ts-chips-label">Variável Auditada:</label>
+                        <select id="ts-audit-key-select" class="ts-input ts-audit-select" disabled>
+                            <option value="">Selecione um sensor...</option>
+                        </select>
+                    </div>
+                    <label class="ts-mini-check" title="MARCADO (Recalibração): Pontos que mantiveram o mesmo valor de antes da reinjeção são sinalizados como suspeita de timeout para reenvio.&#10;&#10;DESMARCADO: Apenas pontos AUSENTES no sensor são considerados falha.">
+                        <input type="checkbox" id="ts-chk-unchanged-fail" checked>
+                        <span>Considerar inalterados como falha (recalibração)</span>
+                    </label>
+                </div>
+
+                <div id="ts-audit-banner" class="ts-audit-banner" style="display: none;"></div>
+
+                <div id="ts-audit-table-wrap" class="ts-audit-table-wrap" style="display: none;">
+                    <table class="ts-table">
+                        <thead>
+                            <tr>
+                                <th>Data/Hora</th>
+                                <th style="width: 105px;">Status</th>
+                                <th id="ts-audit-th-before">Valor Antes</th>
+                                <th id="ts-audit-th-after">Valor Depois</th>
+                                <th>Diagnóstico</th>
+                            </tr>
+                        </thead>
+                        <tbody id="ts-audit-tbody"></tbody>
+                    </table>
+                </div>
+
+                <div id="ts-audit-empty" class="ts-audit-empty">
+                    <span id="ts-audit-empty-icon">
+                        <svg class="ts-svg ts-svg-xl" viewBox="0 0 24 24"><path d="M9 11l3 3L22 4"/><path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11"/></svg>
+                    </span>
+                    <span id="ts-audit-empty-text">Escolha uma variável calculada do sensor. Antes de reinjetar, o widget congela os valores originais e, ao final, destaca o que ficou ausente ou inalterado.</span>
+                </div>
+            </div>
+
+            <!-- Painel 3: Terminal de Diagnóstico -->
+            <div id="ts-pane-terminal" class="ts-tab-pane" style="display: none;">
+                <div id="ts-terminal" class="ts-terminal"></div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Modal Interno de Confirmação Antes da Reinjeção -->
+    <div id="ts-confirm-overlay" class="ts-modal-overlay" style="display: none;">
+        <div class="ts-modal-card">
+            <div class="ts-modal-header">
+                <span id="ts-modal-icon" class="ts-modal-icon"></span>
+                <span id="ts-modal-title">Confirmar Reinjeção na Rule Chain</span>
+            </div>
+            <div id="ts-modal-body" class="ts-modal-body"></div>
+            <div class="ts-modal-footer">
+                <button id="ts-modal-cancel" class="ts-btn ts-btn-secondary">Cancelar</button>
+                <button id="ts-modal-confirm" class="ts-btn ts-btn-primary">Sim, Iniciar Reinjeção</button>
+            </div>
+        </div>
+    </div>
+</div>
