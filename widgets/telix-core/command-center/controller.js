@@ -18,15 +18,20 @@ self.onInit = function () {
       .filter(Boolean)
   );
 
-  // Compila padrões de hiddenAssets com curinga '*' em RegExp segura (case-insensitive)
-  const hiddenAssetRegexes = String(rawSettings.hiddenAssets || '')
-    .split(',')
-    .map((p) => p.trim())
-    .filter(Boolean)
-    .map((pattern) => {
-      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
-      return new RegExp(`^${escaped}$`, 'i');
-    });
+  // Compila padrões com curinga '*' em RegExp segura (case-insensitive)
+  function compileWildcardRegexes(csv) {
+    return String(csv || '')
+      .split(',')
+      .map((p) => p.trim())
+      .filter(Boolean)
+      .map((pattern) => {
+        const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+        return new RegExp(`^${escaped}$`, 'i');
+      });
+  }
+
+  const hiddenAssetRegexes = compileWildcardRegexes(rawSettings.hiddenAssets);
+  const hiddenDeviceRegexes = compileWildcardRegexes(rawSettings.hiddenDevices);
 
   // Mapa de apelidos de grupos (SIGLA=Nome Bonito)
   const groupAliasesMap = new Map();
@@ -83,6 +88,7 @@ self.onInit = function () {
     groupAliasesMap,
     hiddenProfilesSet,
     hiddenAssetRegexes,
+    hiddenDeviceRegexes,
     telemetryRulesByProfile,
     configuredTelemetryKeys
   };
@@ -94,6 +100,12 @@ self.onInit = function () {
     if (!settings.hiddenAssetRegexes.length) return false;
     const clean = String(name || '').trim();
     return settings.hiddenAssetRegexes.some((rx) => rx.test(clean));
+  }
+
+  function isDeviceHiddenByName(name) {
+    if (!settings.hiddenDeviceRegexes.length) return false;
+    const clean = String(name || '').trim();
+    return settings.hiddenDeviceRegexes.some((rx) => rx.test(clean));
   }
 
   function resolveAssetGroup(name, profile, sa, attr) {
@@ -196,10 +208,11 @@ self.onInit = function () {
     paneDevices: root.querySelector('#tcc-pane-devices')
   };
 
-  // Estado da Central Operacional (Fase 3 / Fase 6)
+  // Estado da Central Operacional (Fase 3 / Fase 6 / Fase 9.5)
   const centerState = {
     activeTab: 'alarms',
-    alarmFilter: 'all', // 'all' | 'critical' | 'unack'
+    alarmFilter: 'all',  // 'all' | 'critical' | 'unack'
+    deviceFilter: 'all', // 'all' | 'online' | 'offline' | 'lowbat'
     expandedDeviceId: null,
     deviceRelationsCache: new Map() // deviceId -> Array<{ name, type }>
   };
@@ -579,11 +592,22 @@ self.onInit = function () {
       }
     });
 
-    return raw.map((item) => {
+    const devices = [];
+    const hiddenDeviceIds = new Set();
+
+    raw.forEach((item) => {
       const ef = (item.latest && item.latest.ENTITY_FIELD) || {};
       const sa = (item.latest && item.latest.SERVER_ATTRIBUTE) || {};
       const ts = (item.latest && item.latest.TIME_SERIES) || {};
       const attr = (item.latest && item.latest.ATTRIBUTE) || {};
+
+      const id = item.entityId && item.entityId.id;
+      const name = (ef.name && ef.name.value) || 'Sem nome';
+
+      if (isDeviceHiddenByName(name)) {
+        if (id) hiddenDeviceIds.add(id);
+        return;
+      }
 
       const active = sa.active ? toBool(sa.active.value) : false;
       const lastActivityTime = sa.lastActivityTime ? toNumber(sa.lastActivityTime.value) : null;
@@ -592,9 +616,9 @@ self.onInit = function () {
       const lbatRaw = lbatEntry ? lbatEntry.value : null;
       const battEval = evaluateBattery(battInfo, lbatRaw);
 
-      return {
-        id: item.entityId && item.entityId.id,
-        name: (ef.name && ef.name.value) || 'Sem nome',
+      devices.push({
+        id,
+        name,
         label: (ef.label && ef.label.value) || '',
         profile: (ef.type && ef.type.value) || 'Datalogger',
         active,
@@ -603,8 +627,10 @@ self.onInit = function () {
         batteryKey: battInfo ? battInfo.key : null,
         externalPower: battEval.externalPower,
         lowBattery: battEval.lowBattery
-      };
+      });
     });
+
+    return { devices, hiddenDeviceIds };
   }
 
   async function discoverActiveAlarms() {
@@ -927,17 +953,50 @@ self.onInit = function () {
 
   function renderDevicesTab() {
     if (!els.paneDevices) return;
-    if (!state.devices.length) {
-      els.paneDevices.innerHTML = '<div class="tcc-list-empty">Nenhum datalogger cadastrado neste locatário.</div>';
+
+    const totalCount = state.devices.length;
+    const onlineCount = state.devices.filter((d) => d.active).length;
+    const offlineCount = totalCount - onlineCount;
+    const lowBatCount = state.devices.filter((d) => d.lowBattery).length;
+
+    const filterBarHtml = `
+      <div class="tcc-alarm-filters" role="group" aria-label="Filtrar dataloggers">
+        <button type="button" class="tcc-filter-pill ${centerState.deviceFilter === 'all' ? 'is-active' : ''}" data-device-filter="all">Todos (${totalCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.deviceFilter === 'online' ? 'is-active' : ''}" data-device-filter="online">Online (${onlineCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.deviceFilter === 'offline' ? 'is-active' : ''}" data-device-filter="offline">Inativos (${offlineCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.deviceFilter === 'lowbat' ? 'is-active' : ''}" data-device-filter="lowbat">Bat. baixa (${lowBatCount})</button>
+      </div>
+    `;
+
+    const filtered = state.devices.filter((d) => {
+      if (centerState.deviceFilter === 'online') return d.active;
+      if (centerState.deviceFilter === 'offline') return !d.active;
+      if (centerState.deviceFilter === 'lowbat') return d.lowBattery;
+      return true;
+    });
+
+    if (!filtered.length) {
+      const emptyMsg =
+        centerState.deviceFilter === 'online'
+          ? 'Nenhum datalogger online.'
+          : centerState.deviceFilter === 'offline'
+            ? 'Nenhum datalogger inativo.'
+            : centerState.deviceFilter === 'lowbat'
+              ? 'Nenhum datalogger com bateria baixa.'
+              : 'Nenhum datalogger cadastrado neste locatário.';
+      els.paneDevices.innerHTML = `${filterBarHtml}<div class="tcc-list-empty">${emptyMsg}</div>`;
       return;
     }
 
-    const sorted = state.devices.slice().sort((a, b) => {
+    const geoAssetIds = new Set(state.assets.filter((a) => a.hasCoords).map((a) => a.id));
+    const pinSvg = '<svg class="tcc-svg" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+
+    const sorted = filtered.slice().sort((a, b) => {
       if (a.active !== b.active) return a.active ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
 
-    els.paneDevices.innerHTML = sorted.map((d) => {
+    const rowsHtml = sorted.map((d) => {
       const isExpanded = centerState.expandedDeviceId === d.id;
       const statusPill = d.active
         ? '<span class="tcc-pill tcc-pill-green">Online</span>'
@@ -953,7 +1012,11 @@ self.onInit = function () {
       if (centerState.deviceRelationsCache.has(d.id)) {
         const sensors = centerState.deviceRelationsCache.get(d.id);
         detailBody = sensors.length
-          ? `<div class="tcc-sensor-chips">${sensors.map((s) => `<span class="tcc-sensor-chip">${escapeHtml(s.name)}</span>`).join('')}</div>`
+          ? `<div class="tcc-sensor-chips">${sensors.map((s) =>
+              geoAssetIds.has(s.id)
+                ? `<button type="button" class="tcc-sensor-chip is-clickable" data-locate-asset="${escapeHtml(s.id)}" title="Localizar no mapa">${pinSvg}<span>${escapeHtml(s.name)}</span></button>`
+                : `<span class="tcc-sensor-chip">${escapeHtml(s.name)}</span>`
+            ).join('')}</div>`
           : '<span class="tcc-pop-note">Nenhum sensor vinculado diretamente.</span>';
       }
 
@@ -974,6 +1037,8 @@ self.onInit = function () {
         </div>
       `;
     }).join('');
+
+    els.paneDevices.innerHTML = filterBarHtml + rowsHtml;
   }
 
   function renderCenterTabs() {
@@ -1307,7 +1372,7 @@ self.onInit = function () {
     setLoadingUI(true);
 
     try {
-      const [assetData, devices, rawAlarms] = await Promise.all([
+      const [assetData, deviceData, rawAlarms] = await Promise.all([
         discoverAssets(),
         discoverDevices(),
         discoverActiveAlarms()
@@ -1315,10 +1380,12 @@ self.onInit = function () {
 
       if (state.isDestroyed) return;
 
-      const hiddenIds = assetData.hiddenAssetIds || new Set();
+      const hiddenAssetIds = assetData.hiddenAssetIds || new Set();
+      const hiddenDeviceIds = deviceData.hiddenDeviceIds || new Set();
+      const devices = deviceData.devices || [];
       const alarms = rawAlarms.filter((a) => {
         const origId = a.originator && a.originator.id;
-        return !origId || !hiddenIds.has(origId);
+        return !origId || (!hiddenAssetIds.has(origId) && !hiddenDeviceIds.has(origId));
       });
 
       state.assets = assetData.assets;
@@ -1647,6 +1714,23 @@ self.onInit = function () {
   };
 
   const onDeviceRowClick = async (e) => {
+    const filterBtn = e.target.closest('button[data-device-filter]');
+    if (filterBtn) {
+      const nextFilter = filterBtn.getAttribute('data-device-filter');
+      if (nextFilter && nextFilter !== centerState.deviceFilter) {
+        centerState.deviceFilter = nextFilter;
+        renderDevicesTab();
+      }
+      return;
+    }
+
+    const locateChip = e.target.closest('button[data-locate-asset]');
+    if (locateChip) {
+      const assetId = locateChip.getAttribute('data-locate-asset');
+      if (assetId) focusSensorOnMap(assetId);
+      return;
+    }
+
     const btn = e.target.closest('button[data-toggle-device]');
     if (!btn) return;
     const deviceId = btn.getAttribute('data-toggle-device');

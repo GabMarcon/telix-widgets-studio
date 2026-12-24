@@ -377,10 +377,19 @@
 .telix-w-command-center .tcc-map-filters {
   display: flex;
   align-items: center;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  overflow-y: hidden;
   gap: 6px;
   flex: 1;
   min-width: 0;
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+  scroll-behavior: smooth;
+}
+
+.telix-w-command-center .tcc-map-filters::-webkit-scrollbar {
+  display: none;
 }
 
 .telix-w-command-center .tcc-filter-pill {
@@ -1080,6 +1089,25 @@
   font-size: 11px;
   color: var(--tcc-text);
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.telix-w-command-center .tcc-sensor-chip.is-clickable {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  cursor: pointer;
+  transition: border-color 0.14s ease, color 0.14s ease, background-color 0.14s ease;
+}
+
+.telix-w-command-center .tcc-sensor-chip.is-clickable:hover {
+  border-color: var(--tcc-primary);
+  color: var(--tcc-primary);
+  background: rgba(0, 119, 200, 0.05);
+}
+
+.telix-w-command-center .tcc-sensor-chip.is-clickable .tcc-svg {
+  width: 11px;
+  height: 11px;
 }
 
 .telix-w-command-center .tcc-panel {
