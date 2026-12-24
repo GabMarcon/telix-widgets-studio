@@ -357,7 +357,8 @@
   grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
   gap: 16px;
   flex: 1;
-  min-height: 520px;
+  min-height: 460px;
+  overflow: hidden;
 }
 
 /* --- FASE 2: MAPA GEOTÉCNICO INTERATIVO --- */
@@ -823,7 +824,15 @@
   color: var(--tcc-subtle);
 }
 
-/* Aba 1: Linhas de Alarme */
+/* Aba 1: Filtro Rápido + Linhas de Alarme */
+.telix-w-command-center .tcc-alarm-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-bottom: 4px;
+}
+
 .telix-w-command-center .tcc-alarm-row {
   display: flex;
   align-items: center;
@@ -1074,8 +1083,8 @@
   border-radius: var(--tcc-radius);
   display: flex;
   flex-direction: column;
-  height: 560px;
-  min-height: 520px;
+  height: 100%;
+  min-height: 460px;
   overflow: hidden;
 }
 
@@ -1287,13 +1296,15 @@
   grid-template-columns: repeat(2, minmax(0, 1fr));
 }
 
-.telix-w-command-center.tcc-tablet .tcc-main-grid {
+.telix-w-command-center.tcc-tablet .tcc-main-grid,
+.telix-w-command-center.tcc-mobile .tcc-main-grid {
   grid-template-columns: 1fr;
+  overflow: visible;
 }
 
 .telix-w-command-center.tcc-tablet .tcc-panel,
 .telix-w-command-center.tcc-mobile .tcc-panel {
-  height: 480px;
+  height: 460px;
   min-height: 420px;
 }
 

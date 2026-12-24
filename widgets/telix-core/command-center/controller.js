@@ -7,6 +7,7 @@ self.onInit = function () {
   if (!root) return;
 
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
+  const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
 
   // Configurações do Widget (Fase 4 — Settings Schema)
   const rawSettings = ctx.settings || {};
@@ -94,9 +95,10 @@ self.onInit = function () {
     paneDevices: root.querySelector('#tcc-pane-devices')
   };
 
-  // Estado da Central Operacional (Fase 3)
+  // Estado da Central Operacional (Fase 3 / Fase 6)
   const centerState = {
     activeTab: 'alarms',
+    alarmFilter: 'all', // 'all' | 'critical' | 'unack'
     expandedDeviceId: null,
     deviceRelationsCache: new Map() // deviceId -> Array<{ name, type }>
   };
@@ -345,23 +347,48 @@ self.onInit = function () {
       const ef = (item.latest && item.latest.ENTITY_FIELD) || {};
       const sa = (item.latest && item.latest.SERVER_ATTRIBUTE) || {};
       const attr = (item.latest && item.latest.ATTRIBUTE) || {};
+      const tsScope = (item.latest && item.latest.TIME_SERIES) || {};
 
       const profile = (ef.type && ef.type.value) || 'Sem Perfil';
+      const isManual = /manual/i.test(profile);
       const latInfo = pickFirstNumber([sa, attr], ['latitude', 'lat']);
       const lngInfo = pickFirstNumber([sa, attr], ['longitude', 'lng', 'lon']);
       const lastTs = getLatestTimestamp(item.latest);
       const active24h = lastTs > 0 && (now - lastTs) <= TWENTY_FOUR_HOURS_MS;
+      const active15d = lastTs > 0 && (now - lastTs) <= FIFTEEN_DAYS_MS;
+
+      // Extrair última leitura numérica mais recente das chaves já consultadas
+      const readingKeys = ['cota', 'nivel', 'pressao', 'temperatura', 'leitura'];
+      let lastReading = null;
+      readingKeys.forEach((rk) => {
+        const entry = tsScope[rk];
+        if (!entry || entry.value === undefined || entry.value === null || entry.value === '') return;
+        const num = toNumber(entry.value);
+        if (num === null) return;
+        const entryTs = toNumber(entry.ts) || 0;
+        if (!lastReading || entryTs >= lastReading.ts) {
+          lastReading = {
+            key: rk,
+            value: num,
+            ts: entryTs,
+            formatted: `${rk}: ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+          };
+        }
+      });
 
       const asset = {
         id: item.entityId && item.entityId.id,
         name: (ef.name && ef.name.value) || 'Sem nome',
         label: (ef.label && ef.label.value) || '',
         profile,
+        isManual,
         latitude: latInfo ? latInfo.value : null,
         longitude: lngInfo ? lngInfo.value : null,
         hasCoords: Boolean(latInfo && lngInfo),
         lastActivityTs: lastTs || null,
-        active24h
+        active24h,
+        active15d,
+        lastReading
       };
 
       if (!byProfile[profile]) byProfile[profile] = [];
@@ -548,10 +575,14 @@ self.onInit = function () {
         actPct >= 40 ? 'tcc-pill tcc-pill-amber' :
         'tcc-pill tcc-pill-neutral';
       const silentCount = k.totalAssets - k.active24hAssets;
-      els.footActivity.textContent =
+      const baseFoot =
         silentCount === 0
           ? 'Todos os ativos reportaram nas últimas 24h'
-          : `${silentCount} sem reporte nas últimas 24h`;
+          : `${silentCount} sem reporte 24h`;
+      els.footActivity.textContent =
+        k.manualAssetsCount > 0
+          ? `${baseFoot} · ${k.manualAssetsCount} manuais (15d)`
+          : baseFoot;
     }
 
     // Atualizar resumo no cabeçalho do mapa e da central
@@ -595,15 +626,40 @@ self.onInit = function () {
 
   function renderAlarmsTab() {
     if (!els.paneAlarms) return;
-    if (!state.alarms.length) {
-      els.paneAlarms.innerHTML = '<div class="tcc-list-empty">Nenhum alarme ativo no momento.</div>';
+
+    const totalCount = state.alarms.length;
+    const criticalCount = state.alarms.filter((a) => a.severity === 'CRITICAL').length;
+    const unackCount = state.alarms.filter((a) => a.status === 'ACTIVE_UNACK').length;
+
+    const filterBarHtml = `
+      <div class="tcc-alarm-filters" role="group" aria-label="Filtrar alarmes ativos">
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'all' ? 'is-active' : ''}" data-alarm-filter="all">Todos (${totalCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'critical' ? 'is-active' : ''}" data-alarm-filter="critical">Críticos (${criticalCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'unack' ? 'is-active' : ''}" data-alarm-filter="unack">Não reconhecidos (${unackCount})</button>
+      </div>
+    `;
+
+    const filtered = state.alarms.filter((a) => {
+      if (centerState.alarmFilter === 'critical') return a.severity === 'CRITICAL';
+      if (centerState.alarmFilter === 'unack') return a.status === 'ACTIVE_UNACK';
+      return true;
+    });
+
+    if (!filtered.length) {
+      const emptyMsg =
+        centerState.alarmFilter === 'critical'
+          ? 'Nenhum alarme crítico ativo.'
+          : centerState.alarmFilter === 'unack'
+            ? 'Nenhum alarme não reconhecido ativo.'
+            : 'Nenhum alarme ativo no momento.';
+      els.paneAlarms.innerHTML = `${filterBarHtml}<div class="tcc-list-empty">${emptyMsg}</div>`;
       return;
     }
 
     const assetById = new Map();
     state.assets.forEach((a) => assetById.set(a.id, a));
 
-    const sorted = state.alarms.slice().sort((a, b) => {
+    const sorted = filtered.slice().sort((a, b) => {
       const sa = SEVERITY_ORDER[a.severity] ?? 99;
       const sb = SEVERITY_ORDER[b.severity] ?? 99;
       if (sa !== sb) return sa - sb;
@@ -612,7 +668,7 @@ self.onInit = function () {
 
     const pinSvg = '<svg class="tcc-svg" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 
-    els.paneAlarms.innerHTML = sorted.map((alarm) => {
+    const rowsHtml = sorted.map((alarm) => {
       const sev = SEVERITY_META[alarm.severity] || SEVERITY_META.INDETERMINATE;
       const origId = alarm.originator && alarm.originator.id;
       const origName = alarm.originatorName || alarm.originatorLabel || origId || 'Desconhecido';
@@ -640,6 +696,8 @@ self.onInit = function () {
         </div>
       `;
     }).join('');
+
+    els.paneAlarms.innerHTML = filterBarHtml + rowsHtml;
   }
 
   function renderProfilesTab() {
@@ -811,7 +869,7 @@ self.onInit = function () {
         asset.status = 'critical';
       } else if (aInfo.total > 0) {
         asset.status = 'attention';
-      } else if (asset.active24h) {
+      } else if (asset.isManual ? asset.active15d : asset.active24h) {
         asset.status = 'normal';
       } else {
         asset.status = 'inactive';
@@ -917,10 +975,39 @@ self.onInit = function () {
     els.mapFilters.innerHTML = pills.join('');
   }
 
+  function getConfiguredDetailsAction() {
+    if (!ctx.actionsApi || typeof ctx.actionsApi.getActionDescriptors !== 'function') {
+      return null;
+    }
+    const sources = ['markerClick', 'sensorDetails'];
+    for (let i = 0; i < sources.length; i++) {
+      const descriptors = ctx.actionsApi.getActionDescriptors(sources[i]);
+      if (Array.isArray(descriptors) && descriptors.length > 0) {
+        return descriptors[0];
+      }
+    }
+    return null;
+  }
+
   function buildMarkerPopupHtml(asset) {
     const meta = STATUS_META[asset.status] || STATUS_META.inactive;
     const alarmText = asset.alarmCount > 0 ? `${asset.alarmCount} ativo${asset.alarmCount > 1 ? 's' : ''}` : 'Nenhum';
     const coordsText = `${asset.latitude.toFixed(5)}, ${asset.longitude.toFixed(5)}`;
+    const readingRowHtml = asset.lastReading
+      ? `
+          <div class="tcc-popup-meta-row">
+            <span>Última leitura</span>
+            <span class="tcc-popup-mono">${escapeHtml(asset.lastReading.formatted)}</span>
+          </div>`
+      : '';
+    const hasAction = Boolean(getConfiguredDetailsAction());
+    const actionsHtml = hasAction
+      ? `
+        <div class="tcc-popup-actions">
+          <button type="button" class="tcc-popup-btn" data-tcc-details="${escapeHtml(asset.id)}">Ver Detalhes</button>
+        </div>`
+      : '';
+
     return `
       <div class="tcc-popup-card">
         <div class="tcc-popup-head">
@@ -931,6 +1018,7 @@ self.onInit = function () {
           <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
         </div>
         <div class="tcc-popup-meta">
+          ${readingRowHtml}
           <div class="tcc-popup-meta-row">
             <span>Última atividade</span>
             <span class="tcc-popup-mono">${escapeHtml(formatDateTime(asset.lastActivityTs))}</span>
@@ -944,9 +1032,7 @@ self.onInit = function () {
             <span class="tcc-popup-mono">${escapeHtml(coordsText)}</span>
           </div>
         </div>
-        <div class="tcc-popup-actions">
-          <button type="button" class="tcc-popup-btn" data-tcc-details="${escapeHtml(asset.id)}">Ver Detalhes</button>
-        </div>
+        ${actionsHtml}
       </div>
     `;
   }
@@ -1114,6 +1200,8 @@ self.onInit = function () {
       const lowBatteryDevices = lowBatteryList.length;
       const geoAssets = state.assets.filter((a) => a.hasCoords).length;
       const active24hAssets = state.assets.filter((a) => a.active24h).length;
+      const manualAssetsCount = state.assets.filter((a) => a.isManual).length;
+      const activeManual15dCount = state.assets.filter((a) => a.isManual && a.active15d).length;
 
       let latestReadingTs = 0;
       state.assets.forEach((a) => {
@@ -1141,6 +1229,8 @@ self.onInit = function () {
         lowBatteryDevices,
         criticalBatteryDevices: lowBatteryList.slice(0, 3),
         active24hAssets,
+        manualAssetsCount,
+        activeManual15dCount,
         latestReadingTs: latestReadingTs || null
       };
 
@@ -1244,9 +1334,17 @@ self.onInit = function () {
     }
 
     if (kpiKey === 'activity') {
+      const manualNoteHtml = k.manualAssetsCount > 0
+        ? `
+        <div class="tcc-pop-section">
+          <div class="tcc-pop-sublabel">Sensores Manuais (janela de 15 dias)</div>
+          <p class="tcc-pop-note"><strong>${k.activeManual15dCount}/${k.manualAssetsCount}</strong> manuais com leitura nos últimos 15 dias.</p>
+        </div>`
+        : '';
       return `
         <div class="tcc-pop-title">Atividade nas Últimas 24h</div>
         <p class="tcc-pop-note">Instrumentos com reporte nas últimas 24h.</p>
+        ${manualNoteHtml}
         <div class="tcc-pop-section">
           <div class="tcc-pop-sublabel">Última leitura geral no locatário</div>
           <p class="tcc-pop-note"><strong>${escapeHtml(formatDateTime(k.latestReadingTs))}</strong></p>
@@ -1350,6 +1448,15 @@ self.onInit = function () {
   });
 
   const onAlarmRowClick = (e) => {
+    const filterBtn = e.target.closest('button[data-alarm-filter]');
+    if (filterBtn) {
+      const nextFilter = filterBtn.getAttribute('data-alarm-filter');
+      if (nextFilter && nextFilter !== centerState.alarmFilter) {
+        centerState.alarmFilter = nextFilter;
+        renderAlarmsTab();
+      }
+      return;
+    }
     const row = e.target.closest('.tcc-alarm-row[data-locate-asset]');
     if (!row) return;
     const assetId = row.getAttribute('data-locate-asset');
@@ -1443,8 +1550,16 @@ self.onInit = function () {
     if (!btn) return;
     const assetId = btn.getAttribute('data-tcc-details');
     const asset = state.assets.find((a) => a.id === assetId);
-    if (asset) {
-      root.dispatchEvent(new CustomEvent('tcc:select-sensor', { detail: asset }));
+    const actionDescriptor = getConfiguredDetailsAction();
+    if (asset && actionDescriptor && ctx.actionsApi && typeof ctx.actionsApi.handleWidgetAction === 'function') {
+      ctx.actionsApi.handleWidgetAction(
+        e,
+        actionDescriptor,
+        { entityType: 'ASSET', id: asset.id },
+        asset.name,
+        { asset },
+        asset.label
+      );
     }
   };
 
@@ -1513,10 +1628,6 @@ self.onInit = function () {
     const width = root.clientWidth || window.innerWidth;
     root.classList.toggle('tcc-tablet', width < 1024 && width >= 640);
     root.classList.toggle('tcc-mobile', width < 640);
-    if (autoRefreshTimer) {
-      clearInterval(autoRefreshTimer);
-      autoRefreshTimer = null;
-    }
     if (mapState.map) {
       mapState.map.invalidateSize();
     }
