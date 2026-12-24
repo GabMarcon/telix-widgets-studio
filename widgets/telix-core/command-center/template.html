@@ -134,20 +134,8 @@
 
   <!-- Grid Principal: 60% Mapa (Fase 2) / 40% Central em Abas (Fase 3) -->
   <main class="tcc-main-grid">
-    <!-- Coluna Esquerda (60%) — Mapa Geotécnico Interativo (Fase 2) -->
+    <!-- Coluna Esquerda (60%) — Mapa Geotécnico Interativo -->
     <section class="tcc-panel tcc-panel-map" aria-label="Mapa Geotécnico">
-      <div class="tcc-panel-header">
-        <div class="tcc-panel-title-wrap">
-          <svg class="tcc-svg" viewBox="0 0 24 24">
-            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
-            <line x1="8" y1="2" x2="8" y2="18" />
-            <line x1="16" y1="6" x2="16" y2="22" />
-          </svg>
-          <h2 class="tcc-panel-title">Mapa de Instrumentação</h2>
-        </div>
-        <span class="tcc-pill tcc-pill-neutral" id="tcc-map-geo-pill">0 georreferenciados</span>
-      </div>
-
       <!-- Barra de Filtros Dinâmicos + Busca Rápida -->
       <div class="tcc-map-toolbar">
         <div class="tcc-map-filters" id="tcc-map-filters" role="group" aria-label="Filtrar por tipo de instrumento">
@@ -175,10 +163,6 @@
 
         <!-- Controles Flutuantes (Canto Superior Direito) -->
         <div class="tcc-map-controls" aria-label="Controles do mapa">
-          <div class="tcc-layer-switch" role="group" aria-label="Camada do mapa">
-            <button type="button" class="tcc-layer-btn is-active" id="tcc-btn-layer-sat" data-layer="satellite">Satélite</button>
-            <button type="button" class="tcc-layer-btn" id="tcc-btn-layer-light" data-layer="light">Claro</button>
-          </div>
           <button type="button" class="tcc-map-action-btn" id="tcc-btn-fit-bounds" title="Centralizar em todos os pinos">
             <svg class="tcc-svg" viewBox="0 0 24 24">
               <polyline points="15 3 21 3 21 9" />
@@ -214,23 +198,8 @@
       </div>
     </section>
 
-    <!-- Coluna Direita (40%) — Central Operacional em Abas (Fase 3) -->
+    <!-- Coluna Direita (40%) — Central Operacional em Abas -->
     <section class="tcc-panel tcc-panel-center" aria-label="Central Operacional">
-      <div class="tcc-panel-header">
-        <div class="tcc-panel-title-wrap">
-          <svg class="tcc-svg" viewBox="0 0 24 24">
-            <line x1="8" y1="6" x2="21" y2="6" />
-            <line x1="8" y1="12" x2="21" y2="12" />
-            <line x1="8" y1="18" x2="21" y2="18" />
-            <line x1="3" y1="6" x2="3.01" y2="6" />
-            <line x1="3" y1="12" x2="3.01" y2="12" />
-            <line x1="3" y1="18" x2="3.01" y2="18" />
-          </svg>
-          <h2 class="tcc-panel-title">Central Operacional</h2>
-        </div>
-        <span class="tcc-pill tcc-pill-neutral" id="tcc-center-summary-pill">Carregando...</span>
-      </div>
-
       <!-- Barra de Abas -->
       <div class="tcc-tabs-bar" role="tablist" aria-label="Abas da Central Operacional">
         <button type="button" class="tcc-tab-btn is-active" role="tab" aria-selected="true" data-tab="alarms" id="tcc-tab-alarms">
