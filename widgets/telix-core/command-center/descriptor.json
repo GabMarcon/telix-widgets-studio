@@ -1,0 +1,34 @@
+{
+  "fqn": "telix_command_center",
+  "name": "Telix Command Center",
+  "deprecated": false,
+  "image": null,
+  "description": "Home Screen executiva e generalizada para monitoramento geotécnico no portal Telix.",
+  "descriptor": {
+    "type": "static",
+    "sizeX": 24,
+    "sizeY": 14,
+    "resources": [],
+    "settingsDirective": "tb-html-card-widget-settings",
+    "defaultConfig": "{\"datasources\":[{\"type\":\"static\",\"name\":\"function\",\"dataKeys\":[{\"name\":\"f(x)\",\"type\":\"function\",\"label\":\"Random\",\"color\":\"#0077C8\",\"settings\":{},\"_hash\":0.15479322438769105,\"funcBody\":\"return 0;\"}]}],\"timewindow\":{\"realtime\":{\"timewindowMs\":60000}},\"showTitle\":false,\"backgroundColor\":\"#F8FAFC\",\"color\":\"#0F172A\",\"padding\":\"0px\",\"settings\":{},\"title\":\"Telix Command Center\",\"dropShadow\":false}"
+  },
+  "externalId": null,
+  "resources": null,
+  "id": {
+    "entityType": "WIDGET_TYPE",
+    "id": "80731cd0-ff45-11f1-85f5-9d1745bc81d2"
+  },
+  "createdTime": 1798080939805,
+  "tenantId": {
+    "entityType": "TENANT",
+    "id": "13814000-1dd2-11b2-8080-808080808080"
+  },
+  "scada": false,
+  "version": 3,
+  "tags": [
+    "telix",
+    "command-center",
+    "home",
+    "executive"
+  ]
+}
