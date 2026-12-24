@@ -59,7 +59,9 @@ self.onInit = function () {
 
     mapGeoPill: root.querySelector('#tcc-map-geo-pill'),
     mapPlaceholderDesc: root.querySelector('#tcc-map-placeholder-desc'),
-    centerPlaceholderDesc: root.querySelector('#tcc-center-placeholder-desc')
+    centerPlaceholderDesc: root.querySelector('#tcc-center-placeholder-desc'),
+    popover: root.querySelector('#tcc-popover'),
+    kpiCards: root.querySelectorAll('.tcc-kpi-card[data-kpi]')
   };
 
   // Controle de subscriptions e listeners para limpeza no onDestroy
@@ -167,6 +169,36 @@ self.onInit = function () {
       minute: '2-digit',
       second: '2-digit'
     });
+  }
+
+  function formatDateTime(ts) {
+    if (!ts) return 'Sem registro';
+    const d = new Date(Number(ts));
+    if (isNaN(d.getTime())) return 'Sem registro';
+    return d.toLocaleString('pt-BR', {
+      day: '2-digit',
+      month: '2-digit',
+      year: 'numeric',
+      hour: '2-digit',
+      minute: '2-digit'
+    });
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
+
+  function formatBattery(device) {
+    if (device.battery === null || device.battery === undefined) return '--';
+    const key = (device.batteryKey || '').toLowerCase();
+    if (key.includes('vbat') || key.includes('tensao') || key.includes('volt')) {
+      return `${device.battery.toFixed(2)} V`;
+    }
+    return `${Math.round(device.battery)}%`;
   }
 
   // --- AUTO-DESCOBERTA DE DADOS VIA API INTERNA ---
@@ -461,32 +493,71 @@ self.onInit = function () {
       state.alarms = alarms;
 
       let criticalAlarms = 0;
-      let warningAlarms = 0;
+      let attentionAlarms = 0;
+      let noticeAlarms = 0;
+      let unackAlarms = 0;
+      let ackAlarms = 0;
+      const alarmCountByOriginator = new Map();
+
       alarms.forEach((a) => {
         if (a.severity === 'CRITICAL') {
           criticalAlarms += 1;
+        } else if (a.severity === 'MAJOR' || a.severity === 'MINOR') {
+          attentionAlarms += 1;
         } else {
-          warningAlarms += 1;
+          noticeAlarms += 1;
         }
+
+        if (a.status === 'ACTIVE_UNACK') {
+          unackAlarms += 1;
+        } else if (a.status === 'ACTIVE_ACK') {
+          ackAlarms += 1;
+        }
+
+        const origName = a.originatorName || a.originatorLabel || (a.originator && a.originator.id) || 'Desconhecido';
+        alarmCountByOriginator.set(origName, (alarmCountByOriginator.get(origName) || 0) + 1);
       });
 
+      const topAlarmSensors = Array.from(alarmCountByOriginator.entries())
+        .sort((a, b) => b[1] - a[1])
+        .slice(0, 3)
+        .map(([name, count]) => ({ name, count }));
+
       const onlineDevices = devices.filter((d) => d.active).length;
-      const lowBatteryDevices = devices.filter((d) => d.lowBattery).length;
+      const lowBatteryList = devices
+        .filter((d) => d.lowBattery)
+        .sort((a, b) => (a.battery ?? Infinity) - (b.battery ?? Infinity));
+      const lowBatteryDevices = lowBatteryList.length;
       const geoAssets = state.assets.filter((a) => a.hasCoords).length;
       const active24hAssets = state.assets.filter((a) => a.active24h).length;
+
+      let latestReadingTs = 0;
+      state.assets.forEach((a) => {
+        if (a.lastActivityTs && a.lastActivityTs > latestReadingTs) {
+          latestReadingTs = a.lastActivityTs;
+        }
+      });
 
       state.kpis = {
         totalAssets: state.assets.length,
         assetProfileCount: Object.keys(state.assetsByProfile).length,
         geoAssets,
+        noGeoAssets: state.assets.length - geoAssets,
         totalAlarms: alarms.length,
         criticalAlarms,
-        warningAlarms,
+        warningAlarms: attentionAlarms + noticeAlarms,
+        attentionAlarms,
+        noticeAlarms,
+        unackAlarms,
+        ackAlarms,
+        topAlarmSensors,
         totalDevices: devices.length,
         onlineDevices,
         offlineDevices: devices.length - onlineDevices,
         lowBatteryDevices,
-        active24hAssets
+        criticalBatteryDevices: lowBatteryList.slice(0, 3),
+        active24hAssets,
+        latestReadingTs: latestReadingTs || null
       };
 
       state.lastUpdated = new Date();
@@ -505,16 +576,160 @@ self.onInit = function () {
     }
   }
 
+  // --- POPOVERS RICOS DOS KPIS ---
+  function buildPopoverHtml(kpiKey) {
+    const k = state.kpis;
+    if (!state.lastUpdated) {
+      return '<p class="tcc-pop-note">Carregando detalhes...</p>';
+    }
+
+    if (kpiKey === 'assets') {
+      const profiles = Object.keys(state.assetsByProfile)
+        .sort((a, b) => state.assetsByProfile[b].length - state.assetsByProfile[a].length);
+      const rows = profiles.length
+        ? profiles.map((p) =>
+            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(p)}</span><span class="tcc-pop-val">${state.assetsByProfile[p].length}</span></li>`
+          ).join('')
+        : '<li class="tcc-pop-note">Nenhum ativo cadastrado.</li>';
+      return `
+        <div class="tcc-pop-title">Distribuição por Perfil (${k.assetProfileCount})</div>
+        <ul class="tcc-pop-list">${rows}</ul>
+        <div class="tcc-pop-section">
+          <div class="tcc-pop-sublabel">Georreferenciamento</div>
+          <p class="tcc-pop-note"><strong>${k.geoAssets}</strong> com coordenadas · <strong>${k.noGeoAssets}</strong> sem coordenadas</p>
+        </div>
+      `;
+    }
+
+    if (kpiKey === 'alarms') {
+      const topHtml = (k.topAlarmSensors && k.topAlarmSensors.length)
+        ? k.topAlarmSensors.map((s) =>
+            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(s.name)}</span><span class="tcc-pop-val">${s.count}</span></li>`
+          ).join('')
+        : '<li class="tcc-pop-note">Nenhum sensor com alarme ativo.</li>';
+
+      return `
+        <div class="tcc-pop-title">Detalhamento de Alarmes Ativos</div>
+        <ul class="tcc-pop-list">
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Crítico</span><span class="tcc-pop-val">${k.criticalAlarms}</span></li>
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Atenção (Major/Minor)</span><span class="tcc-pop-val">${k.attentionAlarms || 0}</span></li>
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Aviso (Warning/Indet.)</span><span class="tcc-pop-val">${k.noticeAlarms || 0}</span></li>
+        </ul>
+        <div class="tcc-pop-section">
+          <div class="tcc-pop-sublabel">Reconhecimento</div>
+          <ul class="tcc-pop-list">
+            <li class="tcc-pop-row"><span class="tcc-pop-key">Não reconhecidos (UNACK)</span><span class="tcc-pop-val">${k.unackAlarms || 0}</span></li>
+            <li class="tcc-pop-row"><span class="tcc-pop-key">Reconhecidos (ACK)</span><span class="tcc-pop-val">${k.ackAlarms || 0}</span></li>
+          </ul>
+        </div>
+        <div class="tcc-pop-section">
+          <div class="tcc-pop-sublabel">Top 3 Sensores</div>
+          <ul class="tcc-pop-list">${topHtml}</ul>
+        </div>
+      `;
+    }
+
+    if (kpiKey === 'devices') {
+      const battHtml = (k.criticalBatteryDevices && k.criticalBatteryDevices.length)
+        ? k.criticalBatteryDevices.map((d) =>
+            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(d.name)}</span><span class="tcc-pop-val">${escapeHtml(formatBattery(d))}</span></li>`
+          ).join('')
+        : '<li class="tcc-pop-note">Nenhum datalogger com bateria crítica.</li>';
+
+      return `
+        <div class="tcc-pop-title">Saúde dos Dataloggers (${k.totalDevices})</div>
+        <ul class="tcc-pop-list">
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Online</span><span class="tcc-pop-val">${k.onlineDevices}</span></li>
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Inativos</span><span class="tcc-pop-val">${k.offlineDevices}</span></li>
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Bateria baixa</span><span class="tcc-pop-val">${k.lowBatteryDevices}</span></li>
+        </ul>
+        <div class="tcc-pop-section">
+          <div class="tcc-pop-sublabel">Bateria Mais Crítica</div>
+          <ul class="tcc-pop-list">${battHtml}</ul>
+        </div>
+      `;
+    }
+
+    if (kpiKey === 'activity') {
+      return `
+        <div class="tcc-pop-title">Atividade nas Últimas 24h</div>
+        <p class="tcc-pop-note">Instrumentos com reporte nas últimas 24h.</p>
+        <div class="tcc-pop-section">
+          <div class="tcc-pop-sublabel">Última leitura geral no locatário</div>
+          <p class="tcc-pop-note"><strong>${escapeHtml(formatDateTime(k.latestReadingTs))}</strong></p>
+        </div>
+      `;
+    }
+
+    return '';
+  }
+
+  function showPopover(cardEl) {
+    if (!els.popover || state.isDestroyed) return;
+    const kpiKey = cardEl.getAttribute('data-kpi');
+    if (!kpiKey) return;
+
+    els.popover.innerHTML = buildPopoverHtml(kpiKey);
+    els.popover.hidden = false;
+
+    const cardRect = cardEl.getBoundingClientRect();
+    const popRect = els.popover.getBoundingClientRect();
+    const margin = 12;
+
+    // Alinhar horizontalmente ao centro do card, com clamp para nunca vazar da tela
+    let left = cardRect.left + (cardRect.width - popRect.width) / 2;
+    const maxLeft = window.innerWidth - popRect.width - margin;
+    if (left < margin) left = margin;
+    if (left > maxLeft) left = Math.max(margin, maxLeft);
+
+    // Posicionar abaixo do card (ou acima se não couber)
+    let top = cardRect.bottom + 8;
+    if (top + popRect.height > window.innerHeight - margin) {
+      top = Math.max(margin, cardRect.top - popRect.height - 8);
+    }
+
+    els.popover.style.left = `${Math.round(left)}px`;
+    els.popover.style.top = `${Math.round(top)}px`;
+    els.popover.classList.add('is-visible');
+  }
+
+  function hidePopover() {
+    if (!els.popover) return;
+    els.popover.classList.remove('is-visible');
+    els.popover.hidden = true;
+  }
+
   // Event Listeners
   const onRefreshClick = () => loadAllData();
   els.btnRefresh.addEventListener('click', onRefreshClick);
   els.btnRetry.addEventListener('click', onRefreshClick);
 
+  const cardHandlers = [];
+  els.kpiCards.forEach((card) => {
+    const onEnter = () => showPopover(card);
+    const onLeave = () => hidePopover();
+    card.addEventListener('mouseenter', onEnter);
+    card.addEventListener('mouseleave', onLeave);
+    card.addEventListener('focus', onEnter);
+    card.addEventListener('blur', onLeave);
+    cardHandlers.push({ card, onEnter, onLeave });
+  });
+
+  root.addEventListener('scroll', hidePopover, { passive: true });
+
   // Armazena referência para limpeza no onDestroy
   self._tccCleanup = function () {
     state.isDestroyed = true;
+    hidePopover();
     els.btnRefresh.removeEventListener('click', onRefreshClick);
     els.btnRetry.removeEventListener('click', onRefreshClick);
+    root.removeEventListener('scroll', hidePopover);
+    cardHandlers.forEach(({ card, onEnter, onLeave }) => {
+      card.removeEventListener('mouseenter', onEnter);
+      card.removeEventListener('mouseleave', onLeave);
+      card.removeEventListener('focus', onEnter);
+      card.removeEventListener('blur', onLeave);
+    });
     activeSubscriptions.forEach((sub) => {
       try {
         sub.unsubscribe();
@@ -522,6 +737,15 @@ self.onInit = function () {
     });
     activeSubscriptions.clear();
   };
+
+  function updateResponsiveClasses() {
+    const width = root.clientWidth || window.innerWidth;
+    root.classList.toggle('tcc-tablet', width < 1024 && width >= 640);
+    root.classList.toggle('tcc-mobile', width < 640);
+  }
+
+  self._tccOnResize = updateResponsiveClasses;
+  updateResponsiveClasses();
 
   // Carga inicial
   loadAllData();
@@ -532,7 +756,9 @@ self.onDataUpdated = function () {
 };
 
 self.onResize = function () {
-  // Layout responsivo em CSS Grid/Flexbox; futuras fases (Mapa Leaflet) usarão este hook.
+  if (typeof self._tccOnResize === 'function') {
+    self._tccOnResize();
+  }
 };
 
 self.onDestroy = function () {

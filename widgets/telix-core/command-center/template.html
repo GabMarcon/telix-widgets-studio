@@ -50,7 +50,7 @@
   <!-- Faixa Superior: 4 KPIs Executivos -->
   <section class="tcc-kpi-grid" aria-label="Indicadores Executivos">
     <!-- KPI 1: Instrumentação Total -->
-    <article class="tcc-kpi-card" id="tcc-kpi-assets">
+    <article class="tcc-kpi-card" id="tcc-kpi-assets" data-kpi="assets" tabindex="0">
       <div class="tcc-kpi-top">
         <span class="tcc-kpi-label">Instrumentação Total</span>
         <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
@@ -67,7 +67,7 @@
     </article>
 
     <!-- KPI 2: Alarmes Ativos -->
-    <article class="tcc-kpi-card" id="tcc-kpi-alarms">
+    <article class="tcc-kpi-card" id="tcc-kpi-alarms" data-kpi="alarms" tabindex="0">
       <div class="tcc-kpi-top">
         <span class="tcc-kpi-label">Alarmes Ativos</span>
         <span class="tcc-kpi-icon tcc-icon-slate" id="tcc-icon-alarms" aria-hidden="true">
@@ -88,7 +88,7 @@
     </article>
 
     <!-- KPI 3: Saúde dos Dataloggers -->
-    <article class="tcc-kpi-card" id="tcc-kpi-devices">
+    <article class="tcc-kpi-card" id="tcc-kpi-devices" data-kpi="devices" tabindex="0">
       <div class="tcc-kpi-top">
         <span class="tcc-kpi-label">Saúde dos Dataloggers</span>
         <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
@@ -114,7 +114,7 @@
     </article>
 
     <!-- KPI 4: Atividade (24h) -->
-    <article class="tcc-kpi-card" id="tcc-kpi-activity">
+    <article class="tcc-kpi-card" id="tcc-kpi-activity" data-kpi="activity" tabindex="0">
       <div class="tcc-kpi-top">
         <span class="tcc-kpi-label">Atividade (24h)</span>
         <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
@@ -192,4 +192,7 @@
       </div>
     </section>
   </main>
+
+  <!-- Popover Flutuante de Detalhes dos KPIs -->
+  <div class="tcc-popover" id="tcc-popover" role="tooltip" hidden></div>
 </div>

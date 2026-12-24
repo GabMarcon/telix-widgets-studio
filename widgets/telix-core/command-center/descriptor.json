@@ -24,7 +24,7 @@
     "id": "13814000-1dd2-11b2-8080-808080808080"
   },
   "scada": false,
-  "version": 3,
+  "version": 6,
   "tags": [
     "telix",
     "command-center",
