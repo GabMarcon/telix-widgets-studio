@@ -9,7 +9,7 @@ self.onInit = function () {
   const TWENTY_FOUR_HOURS_MS = 24 * 60 * 60 * 1000;
   const FIFTEEN_DAYS_MS = 15 * 24 * 60 * 60 * 1000;
 
-  // Configurações do Widget (Fase 4 / Fase 7 — Settings Schema)
+  // Configurações do Widget (Fase 4 / Fase 7 / Fase 9 — Settings Schema)
   const rawSettings = ctx.settings || {};
   const hiddenProfilesSet = new Set(
     String(rawSettings.hiddenAssetProfiles || '')
@@ -17,6 +17,37 @@ self.onInit = function () {
       .map((s) => s.trim().toLowerCase())
       .filter(Boolean)
   );
+
+  // Compila padrões de hiddenAssets com curinga '*' em RegExp segura (case-insensitive)
+  const hiddenAssetRegexes = String(rawSettings.hiddenAssets || '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean)
+    .map((pattern) => {
+      const escaped = pattern.replace(/[.+?^${}()|[\]\\]/g, '\\$&').replace(/\*/g, '.*');
+      return new RegExp(`^${escaped}$`, 'i');
+    });
+
+  // Mapa de apelidos de grupos (SIGLA=Nome Bonito)
+  const groupAliasesMap = new Map();
+  String(rawSettings.groupAliases || '')
+    .split(',')
+    .map((pair) => pair.trim())
+    .filter(Boolean)
+    .forEach((pair) => {
+      const eqIdx = pair.indexOf('=');
+      if (eqIdx <= 0) return;
+      const key = pair.slice(0, eqIdx).trim().toLowerCase();
+      const label = pair.slice(eqIdx + 1).trim();
+      if (key && label) groupAliasesMap.set(key, label);
+    });
+
+  const validGroupingModes = ['profile', 'prefix', 'attribute'];
+  const groupingMode = validGroupingModes.includes(rawSettings.groupingMode)
+    ? rawSettings.groupingMode
+    : 'profile';
+  const prefixSeparator = String(rawSettings.prefixSeparator || '-');
+  const groupAttributeKey = String(rawSettings.groupAttributeKey || 'estrutura').trim();
 
   const telemetryRulesByProfile = new Map();
   const configuredTelemetryKeys = new Set();
@@ -46,19 +77,61 @@ self.onInit = function () {
       typeof rawSettings.autoRefreshSeconds === 'number' && rawSettings.autoRefreshSeconds >= 0
         ? rawSettings.autoRefreshSeconds
         : 60,
+    groupingMode,
+    prefixSeparator,
+    groupAttributeKey,
+    groupAliasesMap,
     hiddenProfilesSet,
+    hiddenAssetRegexes,
     telemetryRulesByProfile,
     configuredTelemetryKeys
   };
   let autoRefreshTimer = null;
 
-  // Estado global do Command Center (pronto para ser consumido nas Fases 2 e 3)
+  const isStructureMode = settings.groupingMode !== 'profile';
+
+  function isAssetHiddenByName(name) {
+    if (!settings.hiddenAssetRegexes.length) return false;
+    const clean = String(name || '').trim();
+    return settings.hiddenAssetRegexes.some((rx) => rx.test(clean));
+  }
+
+  function resolveAssetGroup(name, profile, sa, attr) {
+    let groupKey = profile;
+    if (settings.groupingMode === 'prefix') {
+      const sep = settings.prefixSeparator || '-';
+      const cleanName = String(name || '').trim();
+      const sepIdx = cleanName.indexOf(sep);
+      if (sepIdx > 0) {
+        const prefix = cleanName.slice(0, sepIdx).trim();
+        groupKey = prefix || 'Outros';
+      } else {
+        groupKey = 'Outros';
+      }
+    } else if (settings.groupingMode === 'attribute') {
+      const attrKey = settings.groupAttributeKey;
+      const rawVal =
+        (attrKey && sa && sa[attrKey] && sa[attrKey].value) ||
+        (attrKey && attr && attr[attrKey] && attr[attrKey].value) ||
+        '';
+      const cleanVal = String(rawVal || '').trim();
+      groupKey = cleanVal || 'Outros';
+    }
+    const alias = settings.groupAliasesMap.get(String(groupKey).trim().toLowerCase());
+    return {
+      groupKey,
+      groupLabel: alias || groupKey
+    };
+  }
+
+  // Estado global do Command Center
   const state = {
     isDestroyed: false,
     isLoading: false,
     lastUpdated: null,
     assets: [],
     assetsByProfile: {}, // { [profileName]: Asset[] }
+    assetsByGroup: {},   // { [groupLabel]: Asset[] }
     devices: [],
     alarms: [],
     kpis: {
@@ -353,6 +426,10 @@ self.onInit = function () {
       { type: 'ATTRIBUTE', key: 'lat' },
       { type: 'ATTRIBUTE', key: 'lng' }
     ];
+    if (settings.groupingMode === 'attribute' && settings.groupAttributeKey) {
+      latestValues.push({ type: 'SERVER_ATTRIBUTE', key: settings.groupAttributeKey });
+      latestValues.push({ type: 'ATTRIBUTE', key: settings.groupAttributeKey });
+    }
     allTsKeysSet.forEach((k) => {
       latestValues.push({ type: 'TIME_SERIES', key: k });
     });
@@ -372,6 +449,7 @@ self.onInit = function () {
 
     const now = Date.now();
     const byProfile = {};
+    const byGroup = {};
     const hiddenAssetIds = new Set();
     const assets = [];
 
@@ -382,14 +460,17 @@ self.onInit = function () {
       const tsScope = (item.latest && item.latest.TIME_SERIES) || {};
 
       const id = item.entityId && item.entityId.id;
+      const name = (ef.name && ef.name.value) || 'Sem nome';
       const profile = (ef.type && ef.type.value) || 'Sem Perfil';
       const profileLower = profile.trim().toLowerCase();
 
-      // Ignorar perfis configurados em hiddenAssetProfiles
-      if (settings.hiddenProfilesSet.has(profileLower)) {
+      // Ignorar perfis ocultos ou ativos que casam com hiddenAssets (curinga *)
+      if (settings.hiddenProfilesSet.has(profileLower) || isAssetHiddenByName(name)) {
         if (id) hiddenAssetIds.add(id);
         return;
       }
+
+      const groupInfo = resolveAssetGroup(name, profile, sa, attr);
 
       const isManual = /manual/i.test(profile);
       const latInfo = pickFirstNumber([sa, attr], ['latitude', 'lat']);
@@ -443,9 +524,11 @@ self.onInit = function () {
 
       const asset = {
         id,
-        name: (ef.name && ef.name.value) || 'Sem nome',
+        name,
         label: (ef.label && ef.label.value) || '',
         profile,
+        groupKey: groupInfo.groupKey,
+        groupLabel: groupInfo.groupLabel,
         isManual,
         latitude: latInfo ? latInfo.value : null,
         longitude: lngInfo ? lngInfo.value : null,
@@ -460,10 +543,12 @@ self.onInit = function () {
 
       if (!byProfile[profile]) byProfile[profile] = [];
       byProfile[profile].push(asset);
+      if (!byGroup[groupInfo.groupLabel]) byGroup[groupInfo.groupLabel] = [];
+      byGroup[groupInfo.groupLabel].push(asset);
       assets.push(asset);
     });
 
-    return { assets, byProfile, hiddenAssetIds };
+    return { assets, byProfile, byGroup, hiddenAssetIds };
   }
 
   async function discoverDevices() {
@@ -572,20 +657,22 @@ self.onInit = function () {
     const k = state.kpis;
 
     // KPI 1: Instrumentação Total
+    const groupWordSing = isStructureMode ? 'estrutura' : 'tipo';
+    const groupWordPlur = isStructureMode ? 'estruturas' : 'tipos';
     els.valAssets.textContent = k.totalAssets.toLocaleString('pt-BR');
-    els.pillAssetTypes.textContent = `${k.assetProfileCount} ${k.assetProfileCount === 1 ? 'tipo' : 'tipos'}`;
+    els.pillAssetTypes.textContent = `${k.assetProfileCount} ${k.assetProfileCount === 1 ? groupWordSing : groupWordPlur}`;
     els.pillAssetTypes.className = 'tcc-pill tcc-pill-neutral';
 
     if (k.totalAssets === 0) {
       els.footAssets.textContent = 'Nenhum ativo encontrado neste locatário';
     } else {
-      const topProfiles = Object.keys(state.assetsByProfile)
-        .sort((a, b) => state.assetsByProfile[b].length - state.assetsByProfile[a].length)
+      const topGroups = Object.keys(state.assetsByGroup)
+        .sort((a, b) => state.assetsByGroup[b].length - state.assetsByGroup[a].length)
         .slice(0, 3)
-        .map((p) => `${p} (${state.assetsByProfile[p].length})`)
+        .map((g) => `${g} (${state.assetsByGroup[g].length})`)
         .join(' · ');
-      els.footAssets.textContent = topProfiles;
-      els.footAssets.title = topProfiles;
+      els.footAssets.textContent = topGroups;
+      els.footAssets.title = topGroups;
     }
 
     // KPI 2: Alarmes Ativos
@@ -771,16 +858,16 @@ self.onInit = function () {
 
   function renderProfilesTab() {
     if (!els.paneProfiles) return;
-    const profiles = Object.keys(state.assetsByProfile)
-      .sort((a, b) => state.assetsByProfile[b].length - state.assetsByProfile[a].length);
+    const groups = Object.keys(state.assetsByGroup)
+      .sort((a, b) => state.assetsByGroup[b].length - state.assetsByGroup[a].length);
 
-    if (!profiles.length) {
-      els.paneProfiles.innerHTML = '<div class="tcc-list-empty">Nenhum tipo de instrumento encontrado.</div>';
+    if (!groups.length) {
+      els.paneProfiles.innerHTML = `<div class="tcc-list-empty">Nenhum${isStructureMode ? 'a estrutura encontrada' : ' tipo de instrumento encontrado'}.</div>`;
       return;
     }
 
-    els.paneProfiles.innerHTML = profiles.map((profile) => {
-      const list = state.assetsByProfile[profile];
+    els.paneProfiles.innerHTML = groups.map((groupLabel) => {
+      const list = state.assetsByGroup[groupLabel];
       const total = list.length;
       const crit = list.filter((a) => a.status === 'critical').length;
       const warn = list.filter((a) => a.status === 'attention').length;
@@ -790,7 +877,7 @@ self.onInit = function () {
       const okPct = total ? (ok / total) * 100 : 0;
       const warnPct = total ? (warn / total) * 100 : 0;
       const critPct = total ? (crit / total) * 100 : 0;
-      const selectedClass = mapState.selectedProfile === profile ? 'is-selected' : '';
+      const selectedClass = mapState.selectedProfile === groupLabel ? 'is-selected' : '';
 
       const alertPill = crit > 0
         ? `<span class="tcc-pill tcc-pill-red">${crit} crítico${crit > 1 ? 's' : ''}</span>`
@@ -799,9 +886,9 @@ self.onInit = function () {
           : `<span class="tcc-pill tcc-pill-green">Sem alarmes</span>`;
 
       return `
-        <div class="tcc-profile-card ${selectedClass}" data-filter-profile="${escapeHtml(profile)}">
+        <div class="tcc-profile-card ${selectedClass}" data-filter-profile="${escapeHtml(groupLabel)}">
           <div class="tcc-profile-top">
-            <span class="tcc-profile-name">${escapeHtml(profile)}</span>
+            <span class="tcc-profile-name">${escapeHtml(groupLabel)}</span>
             <span class="tcc-pill tcc-pill-neutral">${total} ativo${total === 1 ? '' : 's'}</span>
           </div>
           <div class="tcc-profile-bar" aria-hidden="true">
@@ -998,23 +1085,23 @@ self.onInit = function () {
   function renderMapFilterPills() {
     if (!els.mapFilters) return;
     const geoAssets = state.assets.filter((a) => a.hasCoords);
-    const countsByProfile = {};
+    const countsByGroup = {};
     geoAssets.forEach((a) => {
-      countsByProfile[a.profile] = (countsByProfile[a.profile] || 0) + 1;
+      countsByGroup[a.groupLabel] = (countsByGroup[a.groupLabel] || 0) + 1;
     });
 
-    const profiles = Object.keys(countsByProfile).sort((a, b) => countsByProfile[b] - countsByProfile[a]);
-    if (mapState.selectedProfile !== 'ALL' && !countsByProfile[mapState.selectedProfile]) {
+    const groups = Object.keys(countsByGroup).sort((a, b) => countsByGroup[b] - countsByGroup[a]);
+    if (mapState.selectedProfile !== 'ALL' && !countsByGroup[mapState.selectedProfile]) {
       mapState.selectedProfile = 'ALL';
     }
 
     const pills = [
       `<button type="button" class="tcc-filter-pill ${mapState.selectedProfile === 'ALL' ? 'is-active' : ''}" data-profile="ALL">Todos (${geoAssets.length})</button>`
     ];
-    profiles.forEach((p) => {
-      const activeClass = mapState.selectedProfile === p ? 'is-active' : '';
+    groups.forEach((g) => {
+      const activeClass = mapState.selectedProfile === g ? 'is-active' : '';
       pills.push(
-        `<button type="button" class="tcc-filter-pill ${activeClass}" data-profile="${escapeHtml(p)}">${escapeHtml(p)} (${countsByProfile[p]})</button>`
+        `<button type="button" class="tcc-filter-pill ${activeClass}" data-profile="${escapeHtml(g)}">${escapeHtml(g)} (${countsByGroup[g]})</button>`
       );
     });
 
@@ -1116,7 +1203,7 @@ self.onInit = function () {
 
     const visibleAssets = mapState.selectedProfile === 'ALL'
       ? geoAssets
-      : geoAssets.filter((a) => a.profile === mapState.selectedProfile);
+      : geoAssets.filter((a) => a.groupLabel === mapState.selectedProfile);
 
     visibleAssets.forEach((asset) => {
       const meta = STATUS_META[asset.status] || STATUS_META.inactive;
@@ -1164,7 +1251,7 @@ self.onInit = function () {
     if (!asset || !mapState.map) return;
 
     // Se o sensor estiver filtrado fora, voltar para ALL
-    if (mapState.selectedProfile !== 'ALL' && asset.profile !== mapState.selectedProfile) {
+    if (mapState.selectedProfile !== 'ALL' && asset.groupLabel !== mapState.selectedProfile) {
       mapState.selectedProfile = 'ALL';
       renderMapFilterPills();
       renderMapMarkers(false);
@@ -1187,7 +1274,12 @@ self.onInit = function () {
     }
 
     const matches = state.assets
-      .filter((a) => a.hasCoords && (a.name.toLowerCase().includes(clean) || a.profile.toLowerCase().includes(clean)))
+      .filter((a) =>
+        a.hasCoords &&
+        (a.name.toLowerCase().includes(clean) ||
+          a.profile.toLowerCase().includes(clean) ||
+          a.groupLabel.toLowerCase().includes(clean))
+      )
       .slice(0, 8);
 
     if (matches.length === 0) {
@@ -1231,6 +1323,7 @@ self.onInit = function () {
 
       state.assets = assetData.assets;
       state.assetsByProfile = assetData.byProfile;
+      state.assetsByGroup = assetData.byGroup;
       state.devices = devices;
       state.alarms = alarms;
 
@@ -1284,7 +1377,7 @@ self.onInit = function () {
 
       state.kpis = {
         totalAssets: state.assets.length,
-        assetProfileCount: Object.keys(state.assetsByProfile).length,
+        assetProfileCount: Object.keys(state.assetsByGroup).length,
         geoAssets,
         noGeoAssets: state.assets.length - geoAssets,
         totalAlarms: alarms.length,
@@ -1339,15 +1432,16 @@ self.onInit = function () {
     }
 
     if (kpiKey === 'assets') {
-      const profiles = Object.keys(state.assetsByProfile)
-        .sort((a, b) => state.assetsByProfile[b].length - state.assetsByProfile[a].length);
-      const rows = profiles.length
-        ? profiles.map((p) =>
-            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(p)}</span><span class="tcc-pop-val">${state.assetsByProfile[p].length}</span></li>`
+      const groups = Object.keys(state.assetsByGroup)
+        .sort((a, b) => state.assetsByGroup[b].length - state.assetsByGroup[a].length);
+      const rows = groups.length
+        ? groups.map((g) =>
+            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(g)}</span><span class="tcc-pop-val">${state.assetsByGroup[g].length}</span></li>`
           ).join('')
         : '<li class="tcc-pop-note">Nenhum ativo cadastrado.</li>';
+      const titleWord = isStructureMode ? 'Estrutura' : 'Perfil';
       return `
-        <div class="tcc-pop-title">Distribuição por Perfil (${k.assetProfileCount})</div>
+        <div class="tcc-pop-title">Distribuição por ${titleWord} (${k.assetProfileCount})</div>
         <ul class="tcc-pop-list">${rows}</ul>
         <div class="tcc-pop-section">
           <div class="tcc-pop-sublabel">Georreferenciamento</div>
@@ -1482,6 +1576,12 @@ self.onInit = function () {
     devices: settings.showDataloggersTab ? 'devices' : 'profiles',
     activity: 'profiles'
   };
+
+  // Ajustar rótulo da Aba 2 conforme modo de agrupamento (Por Tipo vs Por Estrutura)
+  const profilesTabLabel = root.querySelector('#tcc-tab-profiles > span:first-child');
+  if (profilesTabLabel) {
+    profilesTabLabel.textContent = isStructureMode ? 'Por Estrutura' : 'Por Tipo';
+  }
 
   // Aplicar visibilidade da aba Dataloggers conforme settingsSchema
   if (!settings.showDataloggersTab) {
