@@ -1,0 +1,267 @@
+<div class="telix-w-command-center" id="tcc-root">
+  <!-- Cabeçalho Executivo -->
+  <header class="tcc-header">
+    <div class="tcc-header-left">
+      <div class="tcc-title-row">
+        <span class="tcc-brand-icon" aria-hidden="true">
+          <svg class="tcc-svg tcc-svg-lg" viewBox="0 0 24 24">
+            <rect x="3" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="3" width="7" height="7" rx="1.5" />
+            <rect x="14" y="14" width="7" height="7" rx="1.5" />
+            <rect x="3" y="14" width="7" height="7" rx="1.5" />
+          </svg>
+        </span>
+        <div>
+          <h1 class="tcc-title">Telix Command Center</h1>
+          <p class="tcc-subtitle" id="tcc-subtitle">Visão executiva de instrumentação geotécnica e telemetria</p>
+        </div>
+      </div>
+    </div>
+
+    <div class="tcc-header-right">
+      <div class="tcc-sync-meta">
+        <span class="tcc-status-dot" id="tcc-status-dot"></span>
+        <span class="tcc-sync-label" id="tcc-last-updated">Aguardando sincronização...</span>
+      </div>
+      <button type="button" class="tcc-btn-primary" id="tcc-btn-refresh" title="Atualizar dados agora">
+        <svg class="tcc-svg tcc-refresh-icon" viewBox="0 0 24 24">
+          <polyline points="23 4 23 10 17 10" />
+          <polyline points="1 20 1 14 7 14" />
+          <path d="M3.51 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.49 15" />
+        </svg>
+        <span>Atualizar</span>
+      </button>
+    </div>
+  </header>
+
+  <!-- Banner de Erro (Oculto por padrão) -->
+  <div class="tcc-error-banner" id="tcc-error-banner" hidden>
+    <div class="tcc-error-content">
+      <svg class="tcc-svg" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="10" />
+        <line x1="12" y1="8" x2="12" y2="12" />
+        <line x1="12" y1="16" x2="12.01" y2="16" />
+      </svg>
+      <span id="tcc-error-message">Não foi possível carregar os dados do locatário.</span>
+    </div>
+    <button type="button" class="tcc-btn-ghost" id="tcc-btn-retry">Tentar novamente</button>
+  </div>
+
+  <!-- Faixa Superior: 4 KPIs Executivos -->
+  <section class="tcc-kpi-grid" aria-label="Indicadores Executivos">
+    <!-- KPI 1: Instrumentação Total -->
+    <article class="tcc-kpi-card" id="tcc-kpi-assets" data-kpi="assets" tabindex="0">
+      <div class="tcc-kpi-top">
+        <span class="tcc-kpi-label">Instrumentação Total</span>
+        <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
+          <svg class="tcc-svg" viewBox="0 0 24 24">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+          </svg>
+        </span>
+      </div>
+      <div class="tcc-kpi-value-row">
+        <span class="tcc-kpi-value" id="tcc-val-assets">--</span>
+        <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-asset-types">-- tipos</span>
+      </div>
+      <div class="tcc-kpi-foot" id="tcc-foot-assets">Carregando ativos...</div>
+    </article>
+
+    <!-- KPI 2: Alarmes Ativos -->
+    <article class="tcc-kpi-card" id="tcc-kpi-alarms" data-kpi="alarms" tabindex="0">
+      <div class="tcc-kpi-top">
+        <span class="tcc-kpi-label">Alarmes Ativos</span>
+        <span class="tcc-kpi-icon tcc-icon-slate" id="tcc-icon-alarms" aria-hidden="true">
+          <svg class="tcc-svg" viewBox="0 0 24 24">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+        </span>
+      </div>
+      <div class="tcc-kpi-value-row">
+        <span class="tcc-kpi-value" id="tcc-val-alarms">--</span>
+        <div class="tcc-pill-group" id="tcc-pills-alarms">
+          <span class="tcc-pill tcc-pill-neutral">--</span>
+        </div>
+      </div>
+      <div class="tcc-kpi-foot" id="tcc-foot-alarms">Verificando ocorrências...</div>
+    </article>
+
+    <!-- KPI 3: Saúde dos Dataloggers -->
+    <article class="tcc-kpi-card" id="tcc-kpi-devices" data-kpi="devices" tabindex="0">
+      <div class="tcc-kpi-top">
+        <span class="tcc-kpi-label">Saúde dos Dataloggers</span>
+        <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
+          <svg class="tcc-svg" viewBox="0 0 24 24">
+            <rect x="4" y="4" width="16" height="16" rx="2" ry="2" />
+            <rect x="9" y="9" width="6" height="6" />
+            <line x1="9" y1="1" x2="9" y2="4" />
+            <line x1="15" y1="1" x2="15" y2="4" />
+            <line x1="9" y1="20" x2="9" y2="23" />
+            <line x1="15" y1="20" x2="15" y2="23" />
+            <line x1="20" y1="9" x2="23" y2="9" />
+            <line x1="20" y1="14" x2="23" y2="14" />
+            <line x1="1" y1="9" x2="4" y2="9" />
+            <line x1="1" y1="14" x2="4" y2="14" />
+          </svg>
+        </span>
+      </div>
+      <div class="tcc-kpi-value-row">
+        <span class="tcc-kpi-value" id="tcc-val-devices">--</span>
+        <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-devices">--</span>
+      </div>
+      <div class="tcc-kpi-foot" id="tcc-foot-devices">Consultando dataloggers...</div>
+    </article>
+
+    <!-- KPI 4: Atividade (24h) -->
+    <article class="tcc-kpi-card" id="tcc-kpi-activity" data-kpi="activity" tabindex="0">
+      <div class="tcc-kpi-top">
+        <span class="tcc-kpi-label">Atividade (24h)</span>
+        <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
+          <svg class="tcc-svg" viewBox="0 0 24 24">
+            <circle cx="12" cy="12" r="10" />
+            <polyline points="12 6 12 12 16 14" />
+          </svg>
+        </span>
+      </div>
+      <div class="tcc-kpi-value-row">
+        <span class="tcc-kpi-value" id="tcc-val-activity">--</span>
+        <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-activity">--</span>
+      </div>
+      <div class="tcc-kpi-foot" id="tcc-foot-activity">Analisando últimas 24h...</div>
+    </article>
+  </section>
+
+  <!-- Grid Principal: 60% Mapa (Fase 2) / 40% Central em Abas (Fase 3) -->
+  <main class="tcc-main-grid">
+    <!-- Coluna Esquerda (60%) — Mapa Geotécnico Interativo (Fase 2) -->
+    <section class="tcc-panel tcc-panel-map" aria-label="Mapa Geotécnico">
+      <div class="tcc-panel-header">
+        <div class="tcc-panel-title-wrap">
+          <svg class="tcc-svg" viewBox="0 0 24 24">
+            <polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6" />
+            <line x1="8" y1="2" x2="8" y2="18" />
+            <line x1="16" y1="6" x2="16" y2="22" />
+          </svg>
+          <h2 class="tcc-panel-title">Mapa de Instrumentação</h2>
+        </div>
+        <span class="tcc-pill tcc-pill-neutral" id="tcc-map-geo-pill">0 georreferenciados</span>
+      </div>
+
+      <!-- Barra de Filtros Dinâmicos + Busca Rápida -->
+      <div class="tcc-map-toolbar">
+        <div class="tcc-map-filters" id="tcc-map-filters" role="group" aria-label="Filtrar por tipo de instrumento">
+          <button type="button" class="tcc-filter-pill is-active" data-profile="ALL">Todos (0)</button>
+        </div>
+        <div class="tcc-map-search-wrap">
+          <svg class="tcc-svg tcc-search-icon" viewBox="0 0 24 24" aria-hidden="true">
+            <circle cx="11" cy="11" r="8" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <input
+            type="text"
+            class="tcc-map-search"
+            id="tcc-map-search"
+            placeholder="Buscar sensor no mapa..."
+            autocomplete="off"
+          />
+          <div class="tcc-search-results" id="tcc-search-results" hidden></div>
+        </div>
+      </div>
+
+      <!-- Container do Mapa Leaflet -->
+      <div class="tcc-map-stage">
+        <div class="tcc-map-canvas" id="tcc-map-canvas"></div>
+
+        <!-- Controles Flutuantes (Canto Superior Direito) -->
+        <div class="tcc-map-controls" aria-label="Controles do mapa">
+          <div class="tcc-layer-switch" role="group" aria-label="Camada do mapa">
+            <button type="button" class="tcc-layer-btn is-active" id="tcc-btn-layer-sat" data-layer="satellite">Satélite</button>
+            <button type="button" class="tcc-layer-btn" id="tcc-btn-layer-light" data-layer="light">Claro</button>
+          </div>
+          <button type="button" class="tcc-map-action-btn" id="tcc-btn-fit-bounds" title="Centralizar em todos os pinos">
+            <svg class="tcc-svg" viewBox="0 0 24 24">
+              <polyline points="15 3 21 3 21 9" />
+              <polyline points="9 21 3 21 3 15" />
+              <line x1="21" y1="3" x2="14" y2="10" />
+              <line x1="3" y1="21" x2="10" y2="14" />
+            </svg>
+            <span>Centralizar</span>
+          </button>
+        </div>
+
+        <!-- Legenda Flutuante (Canto Inferior Esquerdo) -->
+        <div class="tcc-map-legend" aria-label="Legenda de status">
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-green"></i>Normal</span>
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-amber"></i>Atenção</span>
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-red"></i>Crítico</span>
+          <span class="tcc-legend-item"><i class="tcc-dot tcc-dot-gray"></i>Inativo</span>
+        </div>
+
+        <!-- Fallback Limpo (Sem coordenadas) -->
+        <div class="tcc-map-empty" id="tcc-map-empty" hidden>
+          <div class="tcc-placeholder-icon">
+            <svg class="tcc-svg tcc-svg-xl" viewBox="0 0 24 24">
+              <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+              <circle cx="12" cy="10" r="3" />
+            </svg>
+          </div>
+          <p class="tcc-placeholder-title">Nenhum instrumento georreferenciado</p>
+          <p class="tcc-placeholder-desc">
+            Adicione os atributos <code class="tcc-code">latitude</code> e <code class="tcc-code">longitude</code> aos ativos para visualizá-los no mapa.
+          </p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Coluna Direita (40%) — Central Operacional em Abas (Fase 3) -->
+    <section class="tcc-panel tcc-panel-center" aria-label="Central Operacional">
+      <div class="tcc-panel-header">
+        <div class="tcc-panel-title-wrap">
+          <svg class="tcc-svg" viewBox="0 0 24 24">
+            <line x1="8" y1="6" x2="21" y2="6" />
+            <line x1="8" y1="12" x2="21" y2="12" />
+            <line x1="8" y1="18" x2="21" y2="18" />
+            <line x1="3" y1="6" x2="3.01" y2="6" />
+            <line x1="3" y1="12" x2="3.01" y2="12" />
+            <line x1="3" y1="18" x2="3.01" y2="18" />
+          </svg>
+          <h2 class="tcc-panel-title">Central Operacional</h2>
+        </div>
+        <span class="tcc-pill tcc-pill-neutral" id="tcc-center-summary-pill">Carregando...</span>
+      </div>
+
+      <!-- Barra de Abas -->
+      <div class="tcc-tabs-bar" role="tablist" aria-label="Abas da Central Operacional">
+        <button type="button" class="tcc-tab-btn is-active" role="tab" aria-selected="true" data-tab="alarms" id="tcc-tab-alarms">
+          <span>Alarmes</span>
+          <span class="tcc-tab-count" id="tcc-tab-count-alarms">0</span>
+        </button>
+        <button type="button" class="tcc-tab-btn" role="tab" aria-selected="false" data-tab="profiles" id="tcc-tab-profiles">
+          <span>Por Tipo</span>
+          <span class="tcc-tab-count" id="tcc-tab-count-profiles">0</span>
+        </button>
+        <button type="button" class="tcc-tab-btn" role="tab" aria-selected="false" data-tab="devices" id="tcc-tab-devices">
+          <span>Dataloggers</span>
+          <span class="tcc-tab-count" id="tcc-tab-count-devices">0</span>
+        </button>
+      </div>
+
+      <!-- Conteúdo com Scroll Interno -->
+      <div class="tcc-tabs-body">
+        <div class="tcc-tab-pane is-active" id="tcc-pane-alarms" role="tabpanel">
+          <div class="tcc-list-empty">Carregando alarmes ativos...</div>
+        </div>
+        <div class="tcc-tab-pane" id="tcc-pane-profiles" role="tabpanel" hidden>
+          <div class="tcc-list-empty">Carregando perfis de instrumentos...</div>
+        </div>
+        <div class="tcc-tab-pane" id="tcc-pane-devices" role="tabpanel" hidden>
+          <div class="tcc-list-empty">Carregando dataloggers Sirius...</div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <!-- Popover Flutuante de Detalhes dos KPIs -->
+  <div class="tcc-popover" id="tcc-popover" role="tooltip" hidden></div>
+</div>
