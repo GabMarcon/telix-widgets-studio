@@ -41,7 +41,6 @@ self.onInit = function () {
   }
 
   const settings = {
-    defaultMapLayer: rawSettings.defaultMapLayer === 'streets' ? 'light' : 'satellite',
     showDataloggersTab: rawSettings.showDataloggersTab !== false,
     autoRefreshSeconds:
       typeof rawSettings.autoRefreshSeconds === 'number' && rawSettings.autoRefreshSeconds >= 0
@@ -111,13 +110,10 @@ self.onInit = function () {
     mapFilters: root.querySelector('#tcc-map-filters'),
     mapSearch: root.querySelector('#tcc-map-search'),
     searchResults: root.querySelector('#tcc-search-results'),
-    btnLayerSat: root.querySelector('#tcc-btn-layer-sat'),
-    btnLayerLight: root.querySelector('#tcc-btn-layer-light'),
     btnFitBounds: root.querySelector('#tcc-btn-fit-bounds'),
     mapEmpty: root.querySelector('#tcc-map-empty'),
 
     // Fase 3: Central Operacional em Abas
-    centerSummaryPill: root.querySelector('#tcc-center-summary-pill'),
     tabButtons: root.querySelectorAll('.tcc-tab-btn[data-tab]'),
     tabCountAlarms: root.querySelector('#tcc-tab-count-alarms'),
     tabCountProfiles: root.querySelector('#tcc-tab-count-profiles'),
@@ -151,11 +147,9 @@ self.onInit = function () {
     INDETERMINATE: { label: 'Aviso', pillClass: 'tcc-pill-neutral' }
   };
 
-  // Estado do Mapa (Fase 2)
+  // Estado do Mapa (Fase 2 / Fase 8 — Satélite fixo)
   const mapState = {
     map: null,
-    tileLayers: { satellite: null, light: null },
-    activeLayer: settings.defaultMapLayer,
     markersLayer: null,
     markersById: new Map(),
     selectedProfile: 'ALL',
@@ -253,19 +247,19 @@ self.onInit = function () {
     return maxTs;
   }
 
-  function isLowBattery(battInfo) {
-    if (!battInfo || battInfo.value === null) return false;
-    const val = battInfo.value;
-    const key = (battInfo.key || '').toLowerCase();
-    // Se for tensão (vbat / tensao), considerar baixa abaixo de 3.5V (Li-ion) ou entre 5V e 11.5V (12V lead-acid)
-    if (key.includes('vbat') || key.includes('tensao') || key.includes('volt')) {
-      return val < 3.5 || (val >= 5 && val < 11.5);
+  function evaluateBattery(battInfo, lbatRaw) {
+    const externalPower = Boolean(battInfo && battInfo.value <= 0);
+    if (externalPower) {
+      return { externalPower: true, lowBattery: false };
     }
-    // Se for percentual (0..100), considerar baixa abaixo de 20%
-    if (val >= 0 && val <= 100) {
-      return val < 20;
+    if (lbatRaw !== null && lbatRaw !== undefined && lbatRaw !== '') {
+      return { externalPower: false, lowBattery: toBool(lbatRaw) };
     }
-    return false;
+    if (battInfo && battInfo.value !== null) {
+      const val = battInfo.value;
+      return { externalPower: false, lowBattery: val > 0 && val < 3.2 };
+    }
+    return { externalPower: false, lowBattery: false };
   }
 
   function formatTime(date) {
@@ -310,6 +304,7 @@ self.onInit = function () {
   }
 
   function formatBattery(device) {
+    if (device.externalPower) return 'Fonte Ext.';
     if (device.battery === null || device.battery === undefined) return '--';
     const key = (device.batteryKey || '').toLowerCase();
     if (key.includes('vbat') || key.includes('tensao') || key.includes('volt')) {
@@ -488,9 +483,11 @@ self.onInit = function () {
         { type: 'TIME_SERIES', key: 'vbat' },
         { type: 'TIME_SERIES', key: 'VBat' },
         { type: 'TIME_SERIES', key: 'tensao_bateria' },
+        { type: 'TIME_SERIES', key: 'lbat' },
         { type: 'ATTRIBUTE', key: 'battery' },
         { type: 'ATTRIBUTE', key: 'bateria' },
-        { type: 'ATTRIBUTE', key: 'vbat' }
+        { type: 'ATTRIBUTE', key: 'vbat' },
+        { type: 'ATTRIBUTE', key: 'lbat' }
       ],
       pageLink: {
         sortOrder: { key: { type: 'ENTITY_FIELD', key: 'name' }, direction: 'ASC' }
@@ -506,6 +503,9 @@ self.onInit = function () {
       const active = sa.active ? toBool(sa.active.value) : false;
       const lastActivityTime = sa.lastActivityTime ? toNumber(sa.lastActivityTime.value) : null;
       const battInfo = pickFirstNumber([ts, attr], ['battery', 'bateria', 'batteryLevel', 'vbat', 'VBat', 'tensao_bateria']);
+      const lbatEntry = (ts.lbat && ts.lbat.value !== undefined) ? ts.lbat : attr.lbat;
+      const lbatRaw = lbatEntry ? lbatEntry.value : null;
+      const battEval = evaluateBattery(battInfo, lbatRaw);
 
       return {
         id: item.entityId && item.entityId.id,
@@ -516,7 +516,8 @@ self.onInit = function () {
         lastActivityTime,
         battery: battInfo ? battInfo.value : null,
         batteryKey: battInfo ? battInfo.key : null,
-        lowBattery: isLowBattery(battInfo)
+        externalPower: battEval.externalPower,
+        lowBattery: battEval.lowBattery
       };
     });
   }
@@ -656,14 +657,11 @@ self.onInit = function () {
           : baseFoot;
     }
 
-    // Atualizar resumo no cabeçalho do mapa e da central
-    els.mapGeoPill.textContent = `${k.geoAssets} georreferenciado${k.geoAssets === 1 ? '' : 's'}`;
+    // Atualizar contadores das abas da central
+    if (els.mapGeoPill) els.mapGeoPill.textContent = `${k.geoAssets} georreferenciado${k.geoAssets === 1 ? '' : 's'}`;
     if (els.tabCountAlarms) els.tabCountAlarms.textContent = k.totalAlarms;
     if (els.tabCountProfiles) els.tabCountProfiles.textContent = k.assetProfileCount;
     if (els.tabCountDevices) els.tabCountDevices.textContent = k.totalDevices;
-    if (els.centerSummaryPill) {
-      els.centerSummaryPill.textContent = `${k.totalAlarms} alarme${k.totalAlarms === 1 ? '' : 's'} · ${k.totalDevices} Sirius`;
-    }
   }
 
   // --- FASE 3: CENTRAL OPERACIONAL EM ABAS ---
@@ -858,7 +856,11 @@ self.onInit = function () {
         ? '<span class="tcc-pill tcc-pill-green">Online</span>'
         : '<span class="tcc-pill tcc-pill-neutral">Inativo</span>';
       const battText = formatBattery(d);
-      const battClass = d.lowBattery ? 'tcc-batt-badge is-low' : 'tcc-batt-badge';
+      const battClass = d.externalPower
+        ? 'tcc-batt-badge is-ext'
+        : d.lowBattery
+          ? 'tcc-batt-badge is-low'
+          : 'tcc-batt-badge';
 
       let detailBody = '<span class="tcc-pop-note">Carregando sensores vinculados...</span>';
       if (centerState.deviceRelationsCache.has(d.id)) {
@@ -960,27 +962,14 @@ self.onInit = function () {
       attributionControl: true
     });
 
-    mapState.tileLayers.satellite = L.tileLayer(
+    L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
         maxZoom: 19,
         attribution: 'Tiles &copy; Esri'
       }
-    );
+    ).addTo(map);
 
-    mapState.tileLayers.light = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png',
-      {
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap &copy; CARTO'
-      }
-    );
-
-    mapState.tileLayers[mapState.activeLayer].addTo(map);
-    if (els.btnLayerSat && els.btnLayerLight) {
-      els.btnLayerSat.classList.toggle('is-active', mapState.activeLayer === 'satellite');
-      els.btnLayerLight.classList.toggle('is-active', mapState.activeLayer === 'light');
-    }
     mapState.markersLayer = L.layerGroup().addTo(map);
     mapState.map = map;
 
@@ -989,20 +978,6 @@ self.onInit = function () {
         mapState.map.invalidateSize();
       }
     }, 150);
-  }
-
-  function switchMapLayer(layerKey) {
-    if (!mapState.map || !mapState.tileLayers[layerKey]) return;
-    if (mapState.activeLayer === layerKey) return;
-    const prev = mapState.tileLayers[mapState.activeLayer];
-    if (prev && mapState.map.hasLayer(prev)) {
-      mapState.map.removeLayer(prev);
-    }
-    mapState.tileLayers[layerKey].addTo(mapState.map);
-    mapState.activeLayer = layerKey;
-
-    els.btnLayerSat.classList.toggle('is-active', layerKey === 'satellite');
-    els.btnLayerLight.classList.toggle('is-active', layerKey === 'light');
   }
 
   function fitMapBounds() {
@@ -1597,9 +1572,7 @@ self.onInit = function () {
 
   root.addEventListener('scroll', hidePopover, { passive: true });
 
-  // Event Listeners do Mapa (Fase 2)
-  const onLayerSatClick = () => switchMapLayer('satellite');
-  const onLayerLightClick = () => switchMapLayer('light');
+  // Event Listeners do Mapa (Fase 2 / Fase 8)
   const onFitBoundsClick = () => fitMapBounds();
 
   const onFilterClick = (e) => {
@@ -1660,8 +1633,6 @@ self.onInit = function () {
     }
   };
 
-  if (els.btnLayerSat) els.btnLayerSat.addEventListener('click', onLayerSatClick);
-  if (els.btnLayerLight) els.btnLayerLight.addEventListener('click', onLayerLightClick);
   if (els.btnFitBounds) els.btnFitBounds.addEventListener('click', onFitBoundsClick);
   if (els.mapFilters) els.mapFilters.addEventListener('click', onFilterClick);
   if (els.mapSearch) {
@@ -1679,8 +1650,6 @@ self.onInit = function () {
     els.btnRefresh.removeEventListener('click', onRefreshClick);
     els.btnRetry.removeEventListener('click', onRefreshClick);
     root.removeEventListener('scroll', hidePopover);
-    if (els.btnLayerSat) els.btnLayerSat.removeEventListener('click', onLayerSatClick);
-    if (els.btnLayerLight) els.btnLayerLight.removeEventListener('click', onLayerLightClick);
     if (els.btnFitBounds) els.btnFitBounds.removeEventListener('click', onFitBoundsClick);
     if (els.mapFilters) els.mapFilters.removeEventListener('click', onFilterClick);
     if (els.mapSearch) {
