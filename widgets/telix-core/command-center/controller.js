@@ -95,9 +95,10 @@ self.onInit = function () {
     paneDevices: root.querySelector('#tcc-pane-devices')
   };
 
-  // Estado da Central Operacional (Fase 3)
+  // Estado da Central Operacional (Fase 3 / Fase 6)
   const centerState = {
     activeTab: 'alarms',
+    alarmFilter: 'all', // 'all' | 'critical' | 'unack'
     expandedDeviceId: null,
     deviceRelationsCache: new Map() // deviceId -> Array<{ name, type }>
   };
@@ -625,15 +626,40 @@ self.onInit = function () {
 
   function renderAlarmsTab() {
     if (!els.paneAlarms) return;
-    if (!state.alarms.length) {
-      els.paneAlarms.innerHTML = '<div class="tcc-list-empty">Nenhum alarme ativo no momento.</div>';
+
+    const totalCount = state.alarms.length;
+    const criticalCount = state.alarms.filter((a) => a.severity === 'CRITICAL').length;
+    const unackCount = state.alarms.filter((a) => a.status === 'ACTIVE_UNACK').length;
+
+    const filterBarHtml = `
+      <div class="tcc-alarm-filters" role="group" aria-label="Filtrar alarmes ativos">
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'all' ? 'is-active' : ''}" data-alarm-filter="all">Todos (${totalCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'critical' ? 'is-active' : ''}" data-alarm-filter="critical">Críticos (${criticalCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'unack' ? 'is-active' : ''}" data-alarm-filter="unack">Não reconhecidos (${unackCount})</button>
+      </div>
+    `;
+
+    const filtered = state.alarms.filter((a) => {
+      if (centerState.alarmFilter === 'critical') return a.severity === 'CRITICAL';
+      if (centerState.alarmFilter === 'unack') return a.status === 'ACTIVE_UNACK';
+      return true;
+    });
+
+    if (!filtered.length) {
+      const emptyMsg =
+        centerState.alarmFilter === 'critical'
+          ? 'Nenhum alarme crítico ativo.'
+          : centerState.alarmFilter === 'unack'
+            ? 'Nenhum alarme não reconhecido ativo.'
+            : 'Nenhum alarme ativo no momento.';
+      els.paneAlarms.innerHTML = `${filterBarHtml}<div class="tcc-list-empty">${emptyMsg}</div>`;
       return;
     }
 
     const assetById = new Map();
     state.assets.forEach((a) => assetById.set(a.id, a));
 
-    const sorted = state.alarms.slice().sort((a, b) => {
+    const sorted = filtered.slice().sort((a, b) => {
       const sa = SEVERITY_ORDER[a.severity] ?? 99;
       const sb = SEVERITY_ORDER[b.severity] ?? 99;
       if (sa !== sb) return sa - sb;
@@ -642,7 +668,7 @@ self.onInit = function () {
 
     const pinSvg = '<svg class="tcc-svg" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
 
-    els.paneAlarms.innerHTML = sorted.map((alarm) => {
+    const rowsHtml = sorted.map((alarm) => {
       const sev = SEVERITY_META[alarm.severity] || SEVERITY_META.INDETERMINATE;
       const origId = alarm.originator && alarm.originator.id;
       const origName = alarm.originatorName || alarm.originatorLabel || origId || 'Desconhecido';
@@ -670,6 +696,8 @@ self.onInit = function () {
         </div>
       `;
     }).join('');
+
+    els.paneAlarms.innerHTML = filterBarHtml + rowsHtml;
   }
 
   function renderProfilesTab() {
@@ -1420,6 +1448,15 @@ self.onInit = function () {
   });
 
   const onAlarmRowClick = (e) => {
+    const filterBtn = e.target.closest('button[data-alarm-filter]');
+    if (filterBtn) {
+      const nextFilter = filterBtn.getAttribute('data-alarm-filter');
+      if (nextFilter && nextFilter !== centerState.alarmFilter) {
+        centerState.alarmFilter = nextFilter;
+        renderAlarmsTab();
+      }
+      return;
+    }
     const row = e.target.closest('.tcc-alarm-row[data-locate-asset]');
     if (!row) return;
     const assetId = row.getAttribute('data-locate-asset');
