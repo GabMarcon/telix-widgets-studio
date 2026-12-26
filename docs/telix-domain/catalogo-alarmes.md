@@ -34,3 +34,10 @@ Os tipos abaixo **não enviam e-mail** e devem ser **ignorados por padrão** em 
 - `Tipo de comparação não encontrado`
 - `Lista de emails de inatividade não encontrada`
 - `Erro ao enviar e-mail`
+
+## 3. Mapeamento de Cores no Mapa (3 Estados)
+Os pinos de sensores (`ASSET`) no mapa refletem estritamente a saúde executiva em **3 estados**:
+- **Crítico (`#DC2626` — Vermelho):** possui ao menos 1 alarme executivo geotécnico (`EMERGÊNCIA`, `ALERTA`, `ATENÇÃO`), ou `Inatividade`, ou severidade `CRITICAL`.
+- **Atenção (`#D97706` — Âmbar):** não está Crítico, mas possui ao menos 1 alarme executivo de telemetria (`Pacote sem dados`, `Anomalia no valor de temperatura` ou outro alarme executivo não crítico do `ASSET`).
+- **Normal (`#059669` — Verde):** sem alarmes executivos ativos.
+- *(Alarmes de `Bateria baixa` pertencem exclusivamente ao `DEVICE` e não alteram a cor do pino do `ASSET` no mapa).*
