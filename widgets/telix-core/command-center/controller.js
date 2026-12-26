@@ -384,8 +384,7 @@ self.onInit = function () {
   const STATUS_META = {
     normal: { label: 'Normal', color: '#059669', pillClass: 'tcc-pill-green' },
     attention: { label: 'Atenção', color: '#D97706', pillClass: 'tcc-pill-amber' },
-    critical: { label: 'Crítico', color: '#DC2626', pillClass: 'tcc-pill-red' },
-    inactive: { label: 'Inativo', color: '#64748B', pillClass: 'tcc-pill-neutral' }
+    critical: { label: 'Crítico', color: '#DC2626', pillClass: 'tcc-pill-red' }
   };
 
   // Controle de subscriptions e listeners para limpeza no onDestroy
@@ -1249,34 +1248,71 @@ self.onInit = function () {
     });
   }
 
+  function isAssetAlarmCritical(alarm) {
+    if (!alarm || !alarm._cls) return false;
+    if (alarm._cls.category === 'geotechnical') return true;
+    const rawType = String(alarm.type || '').trim().toLowerCase();
+    if (rawType === 'inatividade') return true;
+    return alarm.severity === 'CRITICAL';
+  }
+
   function enrichAssetStatuses() {
     const alarmsByAssetId = new Map();
     state.alarms.forEach((a) => {
-      // Apenas alarmes executivos (geotechnical / operational) influenciam o status visual do pino
+      // Apenas alarmes executivos (geotechnical / operational) de ASSET influenciam o pino no mapa
       if (!a._cls || a._cls.category === 'system') return;
-      const origId = a.originator && a.originator.id;
+      if (!a.originator || a.originator.entityType !== 'ASSET') return;
+      const origId = a.originator.id;
       if (!origId) return;
       if (!alarmsByAssetId.has(origId)) {
-        alarmsByAssetId.set(origId, { total: 0, critical: 0 });
+        alarmsByAssetId.set(origId, []);
       }
-      const entry = alarmsByAssetId.get(origId);
-      entry.total += 1;
-      if (a._cls.isEmergency || a.severity === 'CRITICAL') entry.critical += 1;
+      alarmsByAssetId.get(origId).push(a);
     });
 
     state.assets.forEach((asset) => {
-      const aInfo = alarmsByAssetId.get(asset.id) || { total: 0, critical: 0 };
-      asset.alarmCount = aInfo.total;
-      asset.criticalAlarmCount = aInfo.critical;
-      if (aInfo.critical > 0) {
+      const list = (alarmsByAssetId.get(asset.id) || []).slice().sort((a, b) => {
+        const ca = isAssetAlarmCritical(a) ? 0 : 1;
+        const cb = isAssetAlarmCritical(b) ? 0 : 1;
+        if (ca !== cb) return ca - cb;
+        return (b.createdTime || 0) - (a.createdTime || 0);
+      });
+      const criticalCount = list.filter((a) => isAssetAlarmCritical(a)).length;
+
+      asset.activeAlarms = list;
+      asset.alarmCount = list.length;
+      asset.criticalAlarmCount = criticalCount;
+
+      if (criticalCount > 0) {
         asset.status = 'critical';
-      } else if (aInfo.total > 0) {
+      } else if (list.length > 0) {
         asset.status = 'attention';
-      } else if (asset.isManual ? asset.active15d : asset.active24h) {
-        asset.status = 'normal';
       } else {
-        asset.status = 'inactive';
+        asset.status = 'normal';
       }
+    });
+  }
+
+  function createSvgMarkerIcon(L, status) {
+    const meta = STATUS_META[status] || STATUS_META.normal;
+    const isCrit = status === 'critical';
+    const pulseRing = isCrit
+      ? `<circle class="tcc-marker-pulse" cx="14" cy="14" r="9" fill="none" stroke="${meta.color}" stroke-width="2" />`
+      : '';
+    const html = `
+      <div class="tcc-svg-marker ${isCrit ? 'is-critical' : ''}">
+        <svg viewBox="0 0 28 28" aria-hidden="true">
+          ${pulseRing}
+          <circle cx="14" cy="14" r="10.5" fill="${meta.color}" fill-opacity="0.24" />
+          <circle cx="14" cy="14" r="6.5" fill="${meta.color}" stroke="#FFFFFF" stroke-width="2" />
+        </svg>
+      </div>
+    `;
+    return L.divIcon({
+      className: 'tcc-div-icon',
+      html,
+      iconSize: [28, 28],
+      iconAnchor: [14, 14]
     });
   }
 
@@ -1288,6 +1324,7 @@ self.onInit = function () {
     const map = L.map(els.mapCanvas, {
       center: [-19.92, -43.94],
       zoom: 5,
+      maxZoom: 22,
       zoomControl: true,
       attributionControl: true
     });
@@ -1295,7 +1332,8 @@ self.onInit = function () {
     L.tileLayer(
       'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
       {
-        maxZoom: 19,
+        maxNativeZoom: 17,
+        maxZoom: 22,
         attribution: 'Tiles &copy; Esri'
       }
     ).addTo(map);
@@ -1448,9 +1486,27 @@ self.onInit = function () {
   }
 
   function buildMarkerPopupHtml(asset) {
-    const meta = STATUS_META[asset.status] || STATUS_META.inactive;
-    const alarmText = asset.alarmCount > 0 ? `${asset.alarmCount} ativo${asset.alarmCount > 1 ? 's' : ''}` : 'Nenhum';
+    const meta = STATUS_META[asset.status] || STATUS_META.normal;
     const coordsText = `${asset.latitude.toFixed(5)}, ${asset.longitude.toFixed(5)}`;
+    const activeAlarms = asset.activeAlarms || [];
+    const alarmsSectionHtml = activeAlarms.length > 0
+      ? `
+          <div class="tcc-popup-alarms-block">
+            <span>Alarmes ativos</span>
+            <div class="tcc-popup-alarms-pills">
+              ${activeAlarms
+                .map((a) => {
+                  const pillCls = isAssetAlarmCritical(a) ? 'tcc-pill-red' : 'tcc-pill-amber';
+                  return `<span class="tcc-pill ${pillCls}">${escapeHtml(a.type || 'Alarme')}</span>`;
+                })
+                .join('')}
+            </div>
+          </div>`
+      : `
+          <div class="tcc-popup-meta-row">
+            <span>Alarmes ativos</span>
+            <span class="tcc-popup-mono">Sem alarmes ativos</span>
+          </div>`;
     let readingRowHtml = '';
     if (asset.hasTelemetryRule) {
       if (asset.configuredReadings && asset.configuredReadings.length > 0) {
@@ -1495,10 +1551,7 @@ self.onInit = function () {
             <span>Última atividade</span>
             <span class="tcc-popup-mono">${escapeHtml(formatDateTime(asset.lastActivityTs))}</span>
           </div>
-          <div class="tcc-popup-meta-row">
-            <span>Alarmes ativos</span>
-            <span class="tcc-popup-mono">${escapeHtml(alarmText)}</span>
-          </div>
+          ${alarmsSectionHtml}
           <div class="tcc-popup-meta-row">
             <span>Coordenadas</span>
             <span class="tcc-popup-mono">${escapeHtml(coordsText)}</span>
@@ -1525,25 +1578,16 @@ self.onInit = function () {
       : geoAssets.filter((a) => a.groupLabel === mapState.selectedProfile);
 
     visibleAssets.forEach((asset) => {
-      const meta = STATUS_META[asset.status] || STATUS_META.inactive;
-      const marker = L.circleMarker([asset.latitude, asset.longitude], {
-        radius: 7,
-        fillColor: meta.color,
-        color: '#FFFFFF',
-        weight: 2,
-        opacity: 1,
-        fillOpacity: 0.92
+      const marker = L.marker([asset.latitude, asset.longitude], {
+        icon: createSvgMarkerIcon(L, asset.status)
       });
 
       marker.bindTooltip(buildMarkerPopupHtml(asset), {
         direction: 'auto',
         sticky: false,
-        offset: [0, -8],
+        offset: [0, -10],
         className: 'tcc-map-tooltip'
       });
-
-      marker.on('mouseover', () => marker.setStyle({ radius: 9, weight: 2.5 }));
-      marker.on('mouseout', () => marker.setStyle({ radius: 7, weight: 2 }));
 
       marker.addTo(mapState.markersLayer);
       mapState.markersById.set(asset.id, marker);

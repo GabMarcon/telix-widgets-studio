@@ -615,7 +615,73 @@
 .telix-w-command-center .tcc-dot-green { background: #059669; }
 .telix-w-command-center .tcc-dot-amber { background: #D97706; }
 .telix-w-command-center .tcc-dot-red { background: #DC2626; }
-.telix-w-command-center .tcc-dot-gray { background: #64748B; }
+
+/* Marcadores SVG Minimalistas (Fase 11) */
+.telix-w-command-center .tcc-div-icon {
+  background: transparent;
+  border: none;
+}
+
+.telix-w-command-center .tcc-svg-marker {
+  width: 28px;
+  height: 28px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.16s ease;
+}
+
+.telix-w-command-center .tcc-svg-marker:hover {
+  transform: scale(1.18);
+}
+
+.telix-w-command-center .tcc-svg-marker svg {
+  width: 28px;
+  height: 28px;
+  overflow: visible;
+  display: block;
+}
+
+.telix-w-command-center .tcc-svg-marker.is-critical .tcc-marker-pulse {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: tcc-marker-pulse 1.9s cubic-bezier(0.24, 0, 0.38, 1) infinite;
+}
+
+@keyframes tcc-marker-pulse {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.72;
+  }
+  70% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.75);
+    opacity: 0;
+  }
+}
+
+/* Bloco de Alarmes Explícitos no Hover Card (Fase 11) */
+.telix-w-command-center .tcc-popup-alarms-block {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin-top: 2px;
+}
+
+.telix-w-command-center .tcc-popup-alarms-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
+.telix-w-command-center .tcc-popup-alarms-pills .tcc-pill {
+  font-size: 10.5px;
+  padding: 1px 7px;
+}
 
 /* Fallback Sem Coordenadas */
 .telix-w-command-center .tcc-map-empty {
