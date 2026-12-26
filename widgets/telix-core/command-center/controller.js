@@ -1555,10 +1555,58 @@ self.onInit = function () {
       });
 
       marker.bindTooltip(buildMarkerPopupHtml(asset), {
-        direction: 'auto',
+        direction: 'right',
         sticky: false,
-        offset: [0, -10],
+        offset: [10, 0],
         className: 'tcc-map-tooltip'
+      });
+
+      const clampTooltipToMap = () => {
+        if (!mapState.map || !els.mapCanvas) return;
+        const tooltip = marker.getTooltip();
+        const tipEl = tooltip && tooltip.getElement();
+        if (!tipEl) return;
+
+        tipEl.style.marginLeft = '0px';
+        tipEl.style.marginTop = '0px';
+
+        const stageRect = els.mapCanvas.getBoundingClientRect();
+        const tipRect = tipEl.getBoundingClientRect();
+        const pad = 10;
+
+        let dx = 0;
+        let dy = 0;
+
+        if (tipRect.right > stageRect.right - pad) {
+          dx = (stageRect.right - pad) - tipRect.right;
+        } else if (tipRect.left < stageRect.left + pad) {
+          dx = (stageRect.left + pad) - tipRect.left;
+        }
+
+        if (tipRect.bottom > stageRect.bottom - pad) {
+          dy = (stageRect.bottom - pad) - tipRect.bottom;
+        } else if (tipRect.top < stageRect.top + pad) {
+          dy = (stageRect.top + pad) - tipRect.top;
+        }
+
+        if (dx !== 0) tipEl.style.marginLeft = `${Math.round(dx)}px`;
+        if (dy !== 0) tipEl.style.marginTop = `${Math.round(dy)}px`;
+      };
+
+      marker.on('mouseover', () => {
+        if (!mapState.map) return;
+        const tooltip = marker.getTooltip();
+        if (!tooltip) return;
+        const pt = mapState.map.latLngToContainerPoint(marker.getLatLng());
+        const size = mapState.map.getSize();
+        const dir = pt.x > size.x * 0.55 ? 'left' : 'right';
+        tooltip.options.direction = dir;
+        tooltip.options.offset = dir === 'left' ? [-10, 0] : [10, 0];
+      });
+
+      marker.on('tooltipopen', () => {
+        clampTooltipToMap();
+        requestAnimationFrame(clampTooltipToMap);
       });
 
       marker.addTo(mapState.markersLayer);
@@ -1665,12 +1713,12 @@ self.onInit = function () {
       let sysAlarms = 0;
       let unackAlarms = 0;
       let ackAlarms = 0;
-      const alarmCountByOriginator = new Map();
+      const alarmTypeMap = new Map();
 
       alarms.forEach((a) => {
-        const cat = a._cls ? a._cls.category : 'system';
-        if (cat === 'geotechnical') geoAlarms += 1;
-        else if (cat === 'operational') opAlarms += 1;
+        const cls = a._cls || { category: 'system', catOrder: 2, geoRank: 9 };
+        if (cls.category === 'geotechnical') geoAlarms += 1;
+        else if (cls.category === 'operational') opAlarms += 1;
         else sysAlarms += 1;
 
         if (a.status === 'ACTIVE_UNACK') {
@@ -1679,14 +1727,27 @@ self.onInit = function () {
           ackAlarms += 1;
         }
 
-        const origName = a.originatorName || a.originatorLabel || (a.originator && a.originator.id) || 'Desconhecido';
-        alarmCountByOriginator.set(origName, (alarmCountByOriginator.get(origName) || 0) + 1);
+        const typeName = String(a.type || 'Alarme').trim() || 'Alarme';
+        const existing = alarmTypeMap.get(typeName);
+        if (existing) {
+          existing.count += 1;
+          if (cls.catOrder < existing.catOrder) existing.catOrder = cls.catOrder;
+          if (cls.geoRank < existing.geoRank) existing.geoRank = cls.geoRank;
+        } else {
+          alarmTypeMap.set(typeName, {
+            type: typeName,
+            count: 1,
+            catOrder: cls.catOrder,
+            geoRank: cls.geoRank
+          });
+        }
       });
 
-      const topAlarmSensors = Array.from(alarmCountByOriginator.entries())
-        .sort((a, b) => b[1] - a[1])
-        .slice(0, 3)
-        .map(([name, count]) => ({ name, count }));
+      const alarmsByType = Array.from(alarmTypeMap.values()).sort((a, b) => {
+        if (a.catOrder !== b.catOrder) return a.catOrder - b.catOrder;
+        if (a.geoRank !== b.geoRank) return a.geoRank - b.geoRank;
+        return b.count - a.count;
+      });
 
       const onlineDevices = devices.filter((d) => d.active).length;
       const lowBatteryList = devices
@@ -1716,7 +1777,7 @@ self.onInit = function () {
         sysAlarms,
         unackAlarms,
         ackAlarms,
-        topAlarmSensors,
+        alarmsByType,
         totalDevices: devices.length,
         onlineDevices,
         offlineDevices: devices.length - onlineDevices,
@@ -1780,11 +1841,11 @@ self.onInit = function () {
     }
 
     if (kpiKey === 'alarms') {
-      const topHtml = (k.topAlarmSensors && k.topAlarmSensors.length)
-        ? k.topAlarmSensors.map((s) =>
-            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(s.name)}</span><span class="tcc-pop-val">${s.count}</span></li>`
+      const typesHtml = (k.alarmsByType && k.alarmsByType.length)
+        ? k.alarmsByType.map((t) =>
+            `<li class="tcc-pop-row"><span class="tcc-pop-key">${escapeHtml(t.type)}</span><span class="tcc-pop-val">${t.count}</span></li>`
           ).join('')
-        : '<li class="tcc-pop-note">Nenhum sensor com alarme ativo.</li>';
+        : '<li class="tcc-pop-note">Nenhum alarme ativo no momento.</li>';
 
       const sysRow = settings.includeSystemAlarms
         ? `<li class="tcc-pop-row"><span class="tcc-pop-key">Sistema / Config.</span><span class="tcc-pop-val">${k.sysAlarms || 0}</span></li>`
@@ -1798,8 +1859,8 @@ self.onInit = function () {
           ${sysRow}
         </ul>
         <div class="tcc-pop-section">
-          <div class="tcc-pop-sublabel">Top 3 Sensores</div>
-          <ul class="tcc-pop-list">${topHtml}</ul>
+          <div class="tcc-pop-sublabel">Por Tipo de Alarme</div>
+          <ul class="tcc-pop-list">${typesHtml}</ul>
         </div>
       `;
     }
@@ -1834,24 +1895,37 @@ self.onInit = function () {
     if (!kpiKey) return;
 
     els.popover.innerHTML = buildPopoverHtml(kpiKey);
+    els.popover.style.maxHeight = '';
     els.popover.hidden = false;
 
     const cardRect = cardEl.getBoundingClientRect();
     const popRect = els.popover.getBoundingClientRect();
     const margin = 12;
 
-    // Alinhar à direita do card (KPIs ficam na coluna direita) com clamping seguro na viewport
+    // Clamping horizontal rigoroso nos 4 limites da viewport
     let left = cardRect.right - popRect.width;
     const maxLeft = window.innerWidth - popRect.width - margin;
+    if (left > maxLeft) left = maxLeft;
     if (left < margin) left = margin;
-    if (left > maxLeft) left = Math.max(margin, maxLeft);
 
-    // Posicionar sempre abaixo do card (KPIs ficam no topo, evitando colisão com a barra azul do Telix)
-    const top = cardRect.bottom + 8;
-    const availHeight = Math.max(180, window.innerHeight - top - margin);
-    els.popover.style.maxHeight = `${Math.round(availHeight)}px`;
+    // Clamping vertical rigoroso (preferência abaixo do card, com flip se necessário)
+    const spaceBelow = window.innerHeight - cardRect.bottom - margin - 8;
+    const spaceAbove = cardRect.top - margin - 8;
+    let top = cardRect.bottom + 8;
+    let maxHeight = spaceBelow;
+
+    if (popRect.height > spaceBelow && spaceAbove > spaceBelow) {
+      top = Math.max(margin, cardRect.top - popRect.height - 8);
+      maxHeight = cardRect.top - top - 8;
+    }
+
+    if (top < margin) top = margin;
+    if (top + popRect.height > window.innerHeight - margin) {
+      maxHeight = Math.max(140, window.innerHeight - top - margin);
+    }
+
+    els.popover.style.maxHeight = `${Math.round(Math.max(140, maxHeight))}px`;
     els.popover.style.overflowY = 'auto';
-
     els.popover.style.left = `${Math.round(left)}px`;
     els.popover.style.top = `${Math.round(top)}px`;
     els.popover.classList.add('is-visible');
