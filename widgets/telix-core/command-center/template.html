@@ -47,94 +47,9 @@
     <button type="button" class="tcc-btn-ghost" id="tcc-btn-retry">Tentar novamente</button>
   </div>
 
-  <!-- Faixa Superior: 4 KPIs Executivos -->
-  <section class="tcc-kpi-grid" aria-label="Indicadores Executivos">
-    <!-- KPI 1: Instrumentação Total -->
-    <article class="tcc-kpi-card" id="tcc-kpi-assets" data-kpi="assets" tabindex="0">
-      <div class="tcc-kpi-top">
-        <span class="tcc-kpi-label">Instrumentação Total</span>
-        <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
-          <svg class="tcc-svg" viewBox="0 0 24 24">
-            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
-          </svg>
-        </span>
-      </div>
-      <div class="tcc-kpi-value-row">
-        <span class="tcc-kpi-value" id="tcc-val-assets">--</span>
-        <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-asset-types">-- tipos</span>
-      </div>
-      <div class="tcc-kpi-foot" id="tcc-foot-assets">Carregando ativos...</div>
-    </article>
-
-    <!-- KPI 2: Alarmes Ativos -->
-    <article class="tcc-kpi-card" id="tcc-kpi-alarms" data-kpi="alarms" tabindex="0">
-      <div class="tcc-kpi-top">
-        <span class="tcc-kpi-label">Alarmes Ativos</span>
-        <span class="tcc-kpi-icon tcc-icon-slate" id="tcc-icon-alarms" aria-hidden="true">
-          <svg class="tcc-svg" viewBox="0 0 24 24">
-            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
-            <line x1="12" y1="9" x2="12" y2="13" />
-            <line x1="12" y1="17" x2="12.01" y2="17" />
-          </svg>
-        </span>
-      </div>
-      <div class="tcc-kpi-value-row">
-        <span class="tcc-kpi-value" id="tcc-val-alarms">--</span>
-        <div class="tcc-pill-group" id="tcc-pills-alarms">
-          <span class="tcc-pill tcc-pill-neutral">--</span>
-        </div>
-      </div>
-      <div class="tcc-kpi-foot" id="tcc-foot-alarms">Verificando ocorrências...</div>
-    </article>
-
-    <!-- KPI 3: Saúde dos Dataloggers -->
-    <article class="tcc-kpi-card" id="tcc-kpi-devices" data-kpi="devices" tabindex="0">
-      <div class="tcc-kpi-top">
-        <span class="tcc-kpi-label">Saúde dos Dataloggers</span>
-        <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
-          <svg class="tcc-svg" viewBox="0 0 24 24">
-            <rect x="4" y="4" width="16" height="16" rx="2" ry="2" />
-            <rect x="9" y="9" width="6" height="6" />
-            <line x1="9" y1="1" x2="9" y2="4" />
-            <line x1="15" y1="1" x2="15" y2="4" />
-            <line x1="9" y1="20" x2="9" y2="23" />
-            <line x1="15" y1="20" x2="15" y2="23" />
-            <line x1="20" y1="9" x2="23" y2="9" />
-            <line x1="20" y1="14" x2="23" y2="14" />
-            <line x1="1" y1="9" x2="4" y2="9" />
-            <line x1="1" y1="14" x2="4" y2="14" />
-          </svg>
-        </span>
-      </div>
-      <div class="tcc-kpi-value-row">
-        <span class="tcc-kpi-value" id="tcc-val-devices">--</span>
-        <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-devices">--</span>
-      </div>
-      <div class="tcc-kpi-foot" id="tcc-foot-devices">Consultando dataloggers...</div>
-    </article>
-
-    <!-- KPI 4: Atividade (24h) -->
-    <article class="tcc-kpi-card" id="tcc-kpi-activity" data-kpi="activity" tabindex="0">
-      <div class="tcc-kpi-top">
-        <span class="tcc-kpi-label">Atividade (24h)</span>
-        <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
-          <svg class="tcc-svg" viewBox="0 0 24 24">
-            <circle cx="12" cy="12" r="10" />
-            <polyline points="12 6 12 12 16 14" />
-          </svg>
-        </span>
-      </div>
-      <div class="tcc-kpi-value-row">
-        <span class="tcc-kpi-value" id="tcc-val-activity">--</span>
-        <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-activity">--</span>
-      </div>
-      <div class="tcc-kpi-foot" id="tcc-foot-activity">Analisando últimas 24h...</div>
-    </article>
-  </section>
-
-  <!-- Grid Principal: 60% Mapa (Fase 2) / 40% Central em Abas (Fase 3) -->
+  <!-- Grid Principal Map-First: 65% Mapa (Esquerda) / 35% Comando Vertical (Direita) -->
   <main class="tcc-main-grid">
-    <!-- Coluna Esquerda (60%) — Mapa Geotécnico Interativo -->
+    <!-- Coluna Esquerda (~65%) — Mapa Geotécnico Interativo (100% da altura) -->
     <section class="tcc-panel tcc-panel-map" aria-label="Mapa Geotécnico">
       <!-- Barra de Filtros Dinâmicos + Busca Rápida -->
       <div class="tcc-map-toolbar">
@@ -197,37 +112,108 @@
       </div>
     </section>
 
-    <!-- Coluna Direita (40%) — Central Operacional em Abas -->
-    <section class="tcc-panel tcc-panel-center" aria-label="Central Operacional">
-      <!-- Barra de Abas -->
-      <div class="tcc-tabs-bar" role="tablist" aria-label="Abas da Central Operacional">
-        <button type="button" class="tcc-tab-btn is-active" role="tab" aria-selected="true" data-tab="alarms" id="tcc-tab-alarms">
-          <span>Alarmes</span>
-          <span class="tcc-tab-count" id="tcc-tab-count-alarms">0</span>
-        </button>
-        <button type="button" class="tcc-tab-btn" role="tab" aria-selected="false" data-tab="profiles" id="tcc-tab-profiles">
-          <span>Por Tipo</span>
-          <span class="tcc-tab-count" id="tcc-tab-count-profiles">0</span>
-        </button>
-        <button type="button" class="tcc-tab-btn" role="tab" aria-selected="false" data-tab="devices" id="tcc-tab-devices">
-          <span>Dataloggers</span>
-          <span class="tcc-tab-count" id="tcc-tab-count-devices">0</span>
-        </button>
-      </div>
+    <!-- Coluna Direita (~35%) — KPIs em Hierarquia 1+2 + Central Operacional em Abas -->
+    <aside class="tcc-right-col" aria-label="Painel de Comando">
+      <!-- Bloco Superior: KPIs 1 + 2 -->
+      <section class="tcc-kpi-stack" aria-label="Indicadores Executivos">
+        <!-- Linha 1 (Destaque): Alarmes Ativos -->
+        <article class="tcc-kpi-card tcc-kpi-featured" id="tcc-kpi-alarms" data-kpi="alarms" tabindex="0">
+          <div class="tcc-kpi-top">
+            <span class="tcc-kpi-label">Alarmes Ativos</span>
+            <span class="tcc-kpi-icon tcc-icon-slate" id="tcc-icon-alarms" aria-hidden="true">
+              <svg class="tcc-svg" viewBox="0 0 24 24">
+                <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                <line x1="12" y1="9" x2="12" y2="13" />
+                <line x1="12" y1="17" x2="12.01" y2="17" />
+              </svg>
+            </span>
+          </div>
+          <div class="tcc-kpi-value-row">
+            <span class="tcc-kpi-value" id="tcc-val-alarms">--</span>
+            <div class="tcc-pill-group" id="tcc-pills-alarms">
+              <span class="tcc-pill tcc-pill-neutral">--</span>
+            </div>
+          </div>
+          <div class="tcc-kpi-foot" id="tcc-foot-alarms">Verificando ocorrências...</div>
+        </article>
 
-      <!-- Conteúdo com Scroll Interno -->
-      <div class="tcc-tabs-body">
-        <div class="tcc-tab-pane is-active" id="tcc-pane-alarms" role="tabpanel">
-          <div class="tcc-list-empty">Carregando alarmes ativos...</div>
+        <!-- Linha 2 (2 colunas iguais): Instrumentação Total + Saúde dos Dataloggers -->
+        <div class="tcc-kpi-subgrid">
+          <article class="tcc-kpi-card" id="tcc-kpi-assets" data-kpi="assets" tabindex="0">
+            <div class="tcc-kpi-top">
+              <span class="tcc-kpi-label">Instrumentação</span>
+              <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
+                <svg class="tcc-svg" viewBox="0 0 24 24">
+                  <polyline points="22 12 18 12 15 21 9 3 6 12 2 12" />
+                </svg>
+              </span>
+            </div>
+            <div class="tcc-kpi-value-row">
+              <span class="tcc-kpi-value" id="tcc-val-assets">--</span>
+              <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-asset-types">-- tipos</span>
+            </div>
+            <div class="tcc-kpi-foot" id="tcc-foot-assets">Carregando ativos...</div>
+          </article>
+
+          <article class="tcc-kpi-card" id="tcc-kpi-devices" data-kpi="devices" tabindex="0">
+            <div class="tcc-kpi-top">
+              <span class="tcc-kpi-label">Dataloggers</span>
+              <span class="tcc-kpi-icon tcc-icon-slate" aria-hidden="true">
+                <svg class="tcc-svg" viewBox="0 0 24 24">
+                  <rect x="4" y="4" width="16" height="16" rx="2" ry="2" />
+                  <rect x="9" y="9" width="6" height="6" />
+                  <line x1="9" y1="1" x2="9" y2="4" />
+                  <line x1="15" y1="1" x2="15" y2="4" />
+                  <line x1="9" y1="20" x2="9" y2="23" />
+                  <line x1="15" y1="20" x2="15" y2="23" />
+                  <line x1="20" y1="9" x2="23" y2="9" />
+                  <line x1="20" y1="14" x2="23" y2="14" />
+                  <line x1="1" y1="9" x2="4" y2="9" />
+                  <line x1="1" y1="14" x2="4" y2="14" />
+                </svg>
+              </span>
+            </div>
+            <div class="tcc-kpi-value-row">
+              <span class="tcc-kpi-value" id="tcc-val-devices">--</span>
+              <span class="tcc-pill tcc-pill-neutral" id="tcc-pill-devices">--</span>
+            </div>
+            <div class="tcc-kpi-foot" id="tcc-foot-devices">Consultando dataloggers...</div>
+          </article>
         </div>
-        <div class="tcc-tab-pane" id="tcc-pane-profiles" role="tabpanel" hidden>
-          <div class="tcc-list-empty">Carregando perfis de instrumentos...</div>
+      </section>
+
+      <!-- Bloco Inferior: Central Operacional em Abas -->
+      <section class="tcc-panel tcc-panel-center" aria-label="Central Operacional">
+        <!-- Barra de Abas -->
+        <div class="tcc-tabs-bar" role="tablist" aria-label="Abas da Central Operacional">
+          <button type="button" class="tcc-tab-btn is-active" role="tab" aria-selected="true" data-tab="alarms" id="tcc-tab-alarms">
+            <span>Alarmes</span>
+            <span class="tcc-tab-count" id="tcc-tab-count-alarms">0</span>
+          </button>
+          <button type="button" class="tcc-tab-btn" role="tab" aria-selected="false" data-tab="profiles" id="tcc-tab-profiles">
+            <span>Por Tipo</span>
+            <span class="tcc-tab-count" id="tcc-tab-count-profiles">0</span>
+          </button>
+          <button type="button" class="tcc-tab-btn" role="tab" aria-selected="false" data-tab="devices" id="tcc-tab-devices">
+            <span>Dataloggers</span>
+            <span class="tcc-tab-count" id="tcc-tab-count-devices">0</span>
+          </button>
         </div>
-        <div class="tcc-tab-pane" id="tcc-pane-devices" role="tabpanel" hidden>
-          <div class="tcc-list-empty">Carregando dataloggers Sirius...</div>
+
+        <!-- Conteúdo com Scroll Interno -->
+        <div class="tcc-tabs-body">
+          <div class="tcc-tab-pane is-active" id="tcc-pane-alarms" role="tabpanel">
+            <div class="tcc-list-empty">Carregando alarmes ativos...</div>
+          </div>
+          <div class="tcc-tab-pane" id="tcc-pane-profiles" role="tabpanel" hidden>
+            <div class="tcc-list-empty">Carregando perfis de instrumentos...</div>
+          </div>
+          <div class="tcc-tab-pane" id="tcc-pane-devices" role="tabpanel" hidden>
+            <div class="tcc-list-empty">Carregando dataloggers Sirius...</div>
+          </div>
         </div>
-      </div>
-    </section>
+      </section>
+    </aside>
   </main>
 
   <!-- Popover Flutuante de Detalhes dos KPIs -->

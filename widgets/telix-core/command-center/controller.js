@@ -183,10 +183,6 @@ self.onInit = function () {
     pillDevices: root.querySelector('#tcc-pill-devices'),
     footDevices: root.querySelector('#tcc-foot-devices'),
 
-    valActivity: root.querySelector('#tcc-val-activity'),
-    pillActivity: root.querySelector('#tcc-pill-activity'),
-    footActivity: root.querySelector('#tcc-foot-activity'),
-
     mapGeoPill: root.querySelector('#tcc-map-geo-pill'),
     popover: root.querySelector('#tcc-popover'),
     kpiCards: root.querySelectorAll('.tcc-kpi-card[data-kpi]'),
@@ -892,33 +888,9 @@ self.onInit = function () {
 
       const footParts = [`${k.onlineDevices}/${k.totalDevices} online`];
       if (k.lowBatteryDevices > 0) {
-        footParts.push(`${k.lowBatteryDevices} com bateria baixa`);
+        footParts.push(`${k.lowBatteryDevices} bat. baixa`);
       }
       els.footDevices.textContent = footParts.join(' · ');
-    }
-
-    // KPI 4: Atividade (24h)
-    els.valActivity.textContent = k.active24hAssets.toLocaleString('pt-BR');
-    if (k.totalAssets === 0) {
-      els.pillActivity.textContent = '0%';
-      els.pillActivity.className = 'tcc-pill tcc-pill-neutral';
-      els.footActivity.textContent = 'Sem ativos para monitorar';
-    } else {
-      const actPct = Math.round((k.active24hAssets / k.totalAssets) * 100);
-      els.pillActivity.textContent = `${actPct}% da base`;
-      els.pillActivity.className =
-        actPct >= 80 ? 'tcc-pill tcc-pill-green' :
-        actPct >= 40 ? 'tcc-pill tcc-pill-amber' :
-        'tcc-pill tcc-pill-neutral';
-      const silentCount = k.totalAssets - k.active24hAssets;
-      const baseFoot =
-        silentCount === 0
-          ? 'Todos os ativos reportaram nas últimas 24h'
-          : `${silentCount} sem reporte 24h`;
-      els.footActivity.textContent =
-        k.manualAssetsCount > 0
-          ? `${baseFoot} · ${k.manualAssetsCount} manuais (15d)`
-          : baseFoot;
     }
 
     // Atualizar contadores das abas da central
@@ -1853,25 +1825,6 @@ self.onInit = function () {
       `;
     }
 
-    if (kpiKey === 'activity') {
-      const manualNoteHtml = k.manualAssetsCount > 0
-        ? `
-        <div class="tcc-pop-section">
-          <div class="tcc-pop-sublabel">Sensores Manuais (janela de 15 dias)</div>
-          <p class="tcc-pop-note"><strong>${k.activeManual15dCount}/${k.manualAssetsCount}</strong> manuais com leitura nos últimos 15 dias.</p>
-        </div>`
-        : '';
-      return `
-        <div class="tcc-pop-title">Atividade nas Últimas 24h</div>
-        <p class="tcc-pop-note">Instrumentos com reporte nas últimas 24h.</p>
-        ${manualNoteHtml}
-        <div class="tcc-pop-section">
-          <div class="tcc-pop-sublabel">Última leitura geral no locatário</div>
-          <p class="tcc-pop-note"><strong>${escapeHtml(formatDateTime(k.latestReadingTs))}</strong></p>
-        </div>
-      `;
-    }
-
     return '';
   }
 
@@ -1887,16 +1840,8 @@ self.onInit = function () {
     const popRect = els.popover.getBoundingClientRect();
     const margin = 12;
 
-    // Alinhamento inteligente: 1º KPI à esquerda, 4º KPI à direita, intermediários centralizados
-    let left;
-    if (kpiKey === 'assets') {
-      left = cardRect.left;
-    } else if (kpiKey === 'activity') {
-      left = cardRect.right - popRect.width;
-    } else {
-      left = cardRect.left + (cardRect.width - popRect.width) / 2;
-    }
-
+    // Alinhar à direita do card (KPIs ficam na coluna direita) com clamping seguro na viewport
+    let left = cardRect.right - popRect.width;
     const maxLeft = window.innerWidth - popRect.width - margin;
     if (left < margin) left = margin;
     if (left > maxLeft) left = Math.max(margin, maxLeft);
@@ -1927,8 +1872,7 @@ self.onInit = function () {
   const KPI_TO_TAB = {
     alarms: 'alarms',
     assets: 'profiles',
-    devices: settings.showDataloggersTab ? 'devices' : 'profiles',
-    activity: 'profiles'
+    devices: settings.showDataloggersTab ? 'devices' : 'profiles'
   };
 
   // Ajustar rótulo da Aba 2 conforme modo de agrupamento (Por Tipo vs Por Estrutura)
@@ -2163,8 +2107,8 @@ self.onInit = function () {
 
   function updateResponsiveClasses() {
     const width = root.clientWidth || window.innerWidth;
-    root.classList.toggle('tcc-tablet', width < 1024 && width >= 640);
-    root.classList.toggle('tcc-mobile', width < 640);
+    root.classList.toggle('tcc-tablet', width < 1024 && width >= 520);
+    root.classList.toggle('tcc-mobile', width < 520);
     if (mapState.map) {
       mapState.map.invalidateSize();
     }

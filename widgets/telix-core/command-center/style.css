@@ -227,12 +227,26 @@
   gap: 8px;
 }
 
-/* Faixa Superior: 4 KPIs */
-.telix-w-command-center .tcc-kpi-grid {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 14px;
+/* Bloco de KPIs em Hierarquia 1 + 2 (Coluna Direita) */
+.telix-w-command-center .tcc-right-col {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.telix-w-command-center .tcc-kpi-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
   flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-kpi-subgrid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
 }
 
 .telix-w-command-center .tcc-kpi-card {
@@ -240,13 +254,17 @@
   background: var(--tcc-card);
   border: 1px solid var(--tcc-border);
   border-radius: var(--tcc-radius);
-  padding: 10px 14px;
+  padding: 11px 13px;
   display: flex;
   flex-direction: column;
   gap: 5px;
   min-width: 0;
   cursor: pointer;
   transition: transform 0.16s ease, border-color 0.16s ease, box-shadow 0.16s ease;
+}
+
+.telix-w-command-center .tcc-kpi-card.tcc-kpi-featured {
+  padding: 12px 14px;
 }
 
 .telix-w-command-center .tcc-kpi-card:hover,
@@ -291,11 +309,15 @@
 }
 
 .telix-w-command-center .tcc-kpi-value {
-  font-size: 24px;
+  font-size: 22px;
   font-weight: 700;
   color: var(--tcc-text);
   line-height: 1.1;
   letter-spacing: -0.02em;
+}
+
+.telix-w-command-center .tcc-kpi-featured .tcc-kpi-value {
+  font-size: 26px;
 }
 
 .telix-w-command-center .tcc-kpi-foot {
@@ -351,13 +373,13 @@
   border-color: var(--tcc-amber-border);
 }
 
-/* Grid Principal 60% / 40% */
+/* Grid Principal Map-First: ~65% Mapa / ~35% Painel de Comando */
 .telix-w-command-center .tcc-main-grid {
   display: grid;
-  grid-template-columns: minmax(0, 3fr) minmax(0, 2fr);
-  gap: 16px;
+  grid-template-columns: minmax(0, 1.85fr) minmax(340px, 1fr);
+  gap: 14px;
   flex: 1;
-  min-height: 460px;
+  min-height: 0;
   overflow: hidden;
 }
 
@@ -1341,8 +1363,14 @@
   display: flex;
   flex-direction: column;
   height: 100%;
-  min-height: 460px;
+  min-height: 0;
   overflow: hidden;
+}
+
+.telix-w-command-center .tcc-panel-center {
+  flex: 1;
+  height: auto;
+  min-height: 200px;
 }
 
 .telix-w-command-center .tcc-panel-header {
@@ -1549,26 +1577,36 @@
 }
 
 /* Responsividade controlada pelo container via onResize (evita quebra de @media no scoper do TB) */
-.telix-w-command-center.tcc-tablet .tcc-kpi-grid {
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
 .telix-w-command-center.tcc-tablet .tcc-main-grid,
 .telix-w-command-center.tcc-mobile .tcc-main-grid {
   grid-template-columns: 1fr;
   overflow: visible;
 }
 
-.telix-w-command-center.tcc-tablet .tcc-panel,
-.telix-w-command-center.tcc-mobile .tcc-panel {
+.telix-w-command-center.tcc-tablet .tcc-right-col,
+.telix-w-command-center.tcc-mobile .tcc-right-col {
+  display: contents;
+}
+
+.telix-w-command-center.tcc-tablet .tcc-kpi-stack,
+.telix-w-command-center.tcc-mobile .tcc-kpi-stack {
+  order: 1;
+}
+
+.telix-w-command-center.tcc-tablet .tcc-panel-map,
+.telix-w-command-center.tcc-mobile .tcc-panel-map {
+  order: 2;
   height: 460px;
   min-height: 420px;
 }
 
-.telix-w-command-center.tcc-mobile .tcc-kpi-grid {
-  grid-template-columns: 1fr;
+.telix-w-command-center.tcc-tablet .tcc-panel-center,
+.telix-w-command-center.tcc-mobile .tcc-panel-center {
+  order: 3;
+  height: 460px;
+  min-height: 400px;
 }
 
-.telix-w-command-center.tcc-mobile .tcc-main-grid {
+.telix-w-command-center.tcc-mobile .tcc-kpi-subgrid {
   grid-template-columns: 1fr;
 }
