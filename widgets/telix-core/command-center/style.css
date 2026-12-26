@@ -651,21 +651,90 @@
   border: 1px solid #CBD5E1;
   border-radius: 6px;
   box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
-  padding: 5px 8px;
+  padding: 6px 9px;
   color: var(--tcc-text);
   font-family: inherit;
   font-size: 12px;
 }
 
+.telix-w-command-center .tcc-tip-wrap {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 150px;
+}
+
 .telix-w-command-center .tcc-tip-row {
-  display: inline-flex;
+  display: flex;
   align-items: center;
-  gap: 6px;
+  justify-content: space-between;
+  gap: 8px;
 }
 
 .telix-w-command-center .tcc-tip-name {
   font-weight: 600;
   color: var(--tcc-text);
+}
+
+.telix-w-command-center .tcc-tip-reading {
+  font-size: 11.5px;
+  color: var(--tcc-muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.telix-w-command-center .tcc-tip-reading strong {
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  color: var(--tcc-text);
+  font-weight: 600;
+}
+
+/* Micro-barra de nível do poço (Tooltip) */
+.telix-w-command-center .tcc-well-mini {
+  width: 196px;
+  margin-top: 2px;
+  padding-top: 4px;
+  border-top: 1px solid var(--tcc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.telix-w-command-center .tcc-well-track {
+  position: relative;
+  width: 100%;
+  height: 7px;
+  border-radius: 999px;
+  background: #E2E8F0;
+  overflow: visible;
+}
+
+.telix-w-command-center .tcc-well-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--tcc-primary);
+  transition: width 0.2s ease;
+}
+
+.telix-w-command-center .tcc-well-labels {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 10px;
+  color: var(--tcc-subtle);
+  gap: 6px;
+}
+
+.telix-w-command-center .tcc-well-badge {
+  font-size: 10px;
+  font-weight: 600;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--tcc-amber-bg);
+  color: var(--tcc-amber-text);
+  border: 1px solid var(--tcc-amber-border);
 }
 
 .telix-w-command-center .leaflet-popup-content-wrapper {
@@ -677,8 +746,94 @@
 
 .telix-w-command-center .leaflet-popup-content {
   margin: 0;
-  width: 248px !important;
+  width: 268px !important;
   font-family: inherit;
+}
+
+/* Bloco visual de referência do poço (Popup) */
+.telix-w-command-center .tcc-well-box {
+  margin: 8px 0 6px;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: var(--tcc-bg);
+  border: 1px solid var(--tcc-border);
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.telix-w-command-center .tcc-well-box-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--tcc-muted);
+}
+
+.telix-w-command-center .tcc-well-bar {
+  position: relative;
+  width: 100%;
+  height: 10px;
+  border-radius: 999px;
+  background: #E2E8F0;
+}
+
+.telix-w-command-center .tcc-well-marker {
+  position: absolute;
+  top: -2px;
+  bottom: -2px;
+  width: 2px;
+  border-radius: 1px;
+  transform: translateX(-50%);
+}
+
+.telix-w-command-center .tcc-well-marker.is-atencao { background: #D97706; }
+.telix-w-command-center .tcc-well-marker.is-alerta { background: #EA580C; }
+.telix-w-command-center .tcc-well-marker.is-emergencia { background: #DC2626; }
+
+.telix-w-command-center .tcc-well-limits {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 10.5px;
+  color: var(--tcc-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.telix-w-command-center .tcc-well-sensor-ref {
+  font-size: 10.5px;
+  color: var(--tcc-subtle);
+}
+
+/* Badges discretos de categoria de alarme (Fase 10) */
+.telix-w-command-center .tcc-cat-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 6px;
+  border-radius: 4px;
+  font-size: 10px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  flex-shrink: 0;
+}
+
+.telix-w-command-center .tcc-cat-geo {
+  background: #FEF2F2;
+  color: #B91C1C;
+  border: 1px solid #FECACA;
+}
+
+.telix-w-command-center .tcc-cat-op {
+  background: #EFF6FF;
+  color: #1D4ED8;
+  border: 1px solid #BFDBFE;
+}
+
+.telix-w-command-center .tcc-cat-sys {
+  background: #F1F5F9;
+  color: #475569;
+  border: 1px solid #CBD5E1;
 }
 
 .telix-w-command-center .tcc-popup-card {

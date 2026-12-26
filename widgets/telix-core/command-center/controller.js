@@ -89,6 +89,7 @@ self.onInit = function () {
     hiddenProfilesSet,
     hiddenAssetRegexes,
     hiddenDeviceRegexes,
+    includeSystemAlarms: rawSettings.includeSystemAlarms === true,
     telemetryRulesByProfile,
     configuredTelemetryKeys
   };
@@ -208,10 +209,148 @@ self.onInit = function () {
     paneDevices: root.querySelector('#tcc-pane-devices')
   };
 
-  // Estado da Central Operacional (Fase 3 / Fase 6 / Fase 9.5)
+  // --- FASE 10: CLASSIFICAÇÃO OFICIAL DE ALARMES TELIX ---
+  const GEO_ALARM_TYPES = new Map([
+    ['emergência', 0],
+    ['emergencia', 0],
+    ['alerta', 1],
+    ['atenção', 2],
+    ['atencao', 2]
+  ]);
+  const OP_ASSET_ALARM_TYPES = new Set([
+    'inatividade',
+    'pacote sem dados',
+    'anomalia no valor de temperatura'
+  ]);
+  const OP_DEVICE_ALARM_TYPES = new Set([
+    'inatividade',
+    'bateria baixa'
+  ]);
+
+  function classifyAlarm(alarm) {
+    const rawType = String((alarm && alarm.type) || '').trim().toLowerCase();
+    const entityType = (alarm && alarm.originator && alarm.originator.entityType) || '';
+
+    if (entityType === 'ASSET') {
+      if (GEO_ALARM_TYPES.has(rawType)) {
+        return {
+          category: 'geotechnical',
+          catOrder: 0,
+          geoRank: GEO_ALARM_TYPES.get(rawType),
+          isEmergency: GEO_ALARM_TYPES.get(rawType) === 0
+        };
+      }
+      if (OP_ASSET_ALARM_TYPES.has(rawType)) {
+        return { category: 'operational', catOrder: 1, geoRank: 9, isEmergency: false };
+      }
+    } else if (entityType === 'DEVICE') {
+      if (OP_DEVICE_ALARM_TYPES.has(rawType)) {
+        return { category: 'operational', catOrder: 1, geoRank: 9, isEmergency: false };
+      }
+    }
+
+    return { category: 'system', catOrder: 2, geoRank: 9, isEmergency: false };
+  }
+
+  function pickSmartDefaultReading(profile, tsScope) {
+    const pLower = String(profile || '').trim().toLowerCase();
+    let priorityList;
+
+    if (pLower === 'vw') {
+      priorityList = [
+        { key: 'cota_comp', label: 'Cota Comp.', unit: 'm' },
+        { key: 'cota', label: 'Cota N.A.', unit: 'm' },
+        { key: 'nivel', label: 'Nível', unit: 'm' }
+      ];
+    } else if (pLower === 'ina_manual') {
+      priorityList = [
+        { key: 'cota', label: 'Cota N.A.', unit: 'm' },
+        { key: 'nivel', label: 'Nível', unit: 'm' }
+      ];
+    } else if (/tilt[ií]metro/i.test(pLower)) {
+      priorityList = [
+        { key: 'degrees', label: 'Inclinação', unit: '°' }
+      ];
+    } else if (/crackmeter/i.test(pLower)) {
+      priorityList = [
+        { key: 'mm', label: 'Abertura', unit: 'mm' }
+      ];
+    } else {
+      priorityList = [
+        { key: 'cota_comp', label: 'Cota Comp.', unit: 'm' },
+        { key: 'cota', label: 'Cota N.A.', unit: 'm' },
+        { key: 'degrees', label: 'Inclinação', unit: '°' },
+        { key: 'mm', label: 'Abertura', unit: 'mm' },
+        { key: 'nivel', label: 'Nível', unit: 'm' },
+        { key: 'pressao', label: 'Pressão', unit: '' },
+        { key: 'leitura', label: 'Leitura', unit: '' },
+        { key: 'temperatura', label: 'Temperatura', unit: '°C' }
+      ];
+    }
+
+    for (let i = 0; i < priorityList.length; i++) {
+      const spec = priorityList[i];
+      const entry = tsScope[spec.key];
+      if (!entry || entry.value === undefined || entry.value === null || entry.value === '') continue;
+      const num = toNumber(entry.value);
+      if (num === null) continue;
+      const valStr = num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const valueWithUnit = spec.unit ? `${valStr} ${spec.unit}` : valStr;
+      return {
+        key: spec.key,
+        label: spec.label,
+        unit: spec.unit,
+        value: num,
+        ts: toNumber(entry.ts) || 0,
+        valueWithUnit,
+        formatted: `${spec.label}: ${valueWithUnit}`
+      };
+    }
+    return null;
+  }
+
+  function extractWellMeta(profile, sa, attr, tsScope) {
+    const bocaInfo = pickFirstNumber([sa, attr, tsScope], ['cota_boca_poco']);
+    const fundoInfo = pickFirstNumber([sa, attr, tsScope], ['cota_fundo']);
+    const sensorInfo = pickFirstNumber([sa, attr, tsScope], ['cota_sensor']);
+
+    const readFlag = (key) => {
+      const raw = (sa && sa[key] && sa[key].value !== undefined)
+        ? sa[key].value
+        : (attr && attr[key] && attr[key].value !== undefined ? attr[key].value : null);
+      return toBool(raw);
+    };
+    const readLimit = (flagKey, valKey) => {
+      if (!readFlag(flagKey)) return null;
+      const info = pickFirstNumber([sa, attr], [valKey]);
+      return info ? info.value : null;
+    };
+
+    const cotaEntry = pickFirstNumber([tsScope], ['cota_comp', 'cota']);
+    const boca = bocaInfo ? bocaInfo.value : null;
+    const fundo = fundoInfo ? fundoInfo.value : null;
+    const sensor = sensorInfo ? sensorInfo.value : null;
+    const cotaVal = cotaEntry ? cotaEntry.value : null;
+    const isVW = String(profile || '').trim().toLowerCase() === 'vw';
+
+    return {
+      boca,
+      fundo,
+      sensor: isVW ? sensor : null,
+      cotaVal,
+      valid: cotaVal !== null && fundo !== null && boca !== null && boca > fundo,
+      limits: {
+        atencao: readLimit('a_limite_atencao_flag', 'a_limite_atencao'),
+        alerta: readLimit('a_limite_alerta_flag', 'a_limite_alerta'),
+        emergencia: readLimit('a_limite_emergencia_flag', 'a_limite_emergencia')
+      }
+    };
+  }
+
+  // Estado da Central Operacional (Fase 3 / Fase 6 / Fase 9.5 / Fase 10)
   const centerState = {
     activeTab: 'alarms',
-    alarmFilter: 'all',  // 'all' | 'critical' | 'unack'
+    alarmFilter: 'all',  // 'all' | 'geotechnical' | 'operational' | 'unack' | 'system'
     deviceFilter: 'all', // 'all' | 'online' | 'offline' | 'lowbat'
     expandedDeviceId: null,
     deviceRelationsCache: new Map() // deviceId -> Array<{ name, type }>
@@ -422,7 +561,11 @@ self.onInit = function () {
   }
 
   async function discoverAssets() {
-    const defaultTsKeys = ['at_ts', 'cota', 'nivel', 'pressao', 'temperatura', 'leitura'];
+    const defaultTsKeys = [
+      'at_ts', 'cota_comp', 'cota', 'nivel', 'degrees', 'mm',
+      'pressao', 'temperatura', 'leitura',
+      'cota_boca_poco', 'cota_fundo', 'cota_sensor'
+    ];
     const allTsKeysSet = new Set(defaultTsKeys);
     settings.configuredTelemetryKeys.forEach((k) => allTsKeysSet.add(k));
 
@@ -434,10 +577,28 @@ self.onInit = function () {
       { type: 'SERVER_ATTRIBUTE', key: 'lon' },
       { type: 'SERVER_ATTRIBUTE', key: 'lastActivityTime' },
       { type: 'SERVER_ATTRIBUTE', key: 'at_ts' },
+      { type: 'SERVER_ATTRIBUTE', key: 'cota_boca_poco' },
+      { type: 'SERVER_ATTRIBUTE', key: 'cota_fundo' },
+      { type: 'SERVER_ATTRIBUTE', key: 'cota_sensor' },
+      { type: 'SERVER_ATTRIBUTE', key: 'a_limite_atencao_flag' },
+      { type: 'SERVER_ATTRIBUTE', key: 'a_limite_alerta_flag' },
+      { type: 'SERVER_ATTRIBUTE', key: 'a_limite_emergencia_flag' },
+      { type: 'SERVER_ATTRIBUTE', key: 'a_limite_atencao' },
+      { type: 'SERVER_ATTRIBUTE', key: 'a_limite_alerta' },
+      { type: 'SERVER_ATTRIBUTE', key: 'a_limite_emergencia' },
       { type: 'ATTRIBUTE', key: 'latitude' },
       { type: 'ATTRIBUTE', key: 'longitude' },
       { type: 'ATTRIBUTE', key: 'lat' },
-      { type: 'ATTRIBUTE', key: 'lng' }
+      { type: 'ATTRIBUTE', key: 'lng' },
+      { type: 'ATTRIBUTE', key: 'cota_boca_poco' },
+      { type: 'ATTRIBUTE', key: 'cota_fundo' },
+      { type: 'ATTRIBUTE', key: 'cota_sensor' },
+      { type: 'ATTRIBUTE', key: 'a_limite_atencao_flag' },
+      { type: 'ATTRIBUTE', key: 'a_limite_alerta_flag' },
+      { type: 'ATTRIBUTE', key: 'a_limite_emergencia_flag' },
+      { type: 'ATTRIBUTE', key: 'a_limite_atencao' },
+      { type: 'ATTRIBUTE', key: 'a_limite_alerta' },
+      { type: 'ATTRIBUTE', key: 'a_limite_emergencia' }
     ];
     if (settings.groupingMode === 'attribute' && settings.groupAttributeKey) {
       latestValues.push({ type: 'SERVER_ATTRIBUTE', key: settings.groupAttributeKey });
@@ -517,23 +678,10 @@ self.onInit = function () {
           configuredReadings.push({ key: rk, label, formatted });
         });
       } else {
-        const readingKeys = ['cota', 'nivel', 'pressao', 'temperatura', 'leitura'];
-        readingKeys.forEach((rk) => {
-          const entry = tsScope[rk];
-          if (!entry || entry.value === undefined || entry.value === null || entry.value === '') return;
-          const num = toNumber(entry.value);
-          if (num === null) return;
-          const entryTs = toNumber(entry.ts) || 0;
-          if (!lastReading || entryTs >= lastReading.ts) {
-            lastReading = {
-              key: rk,
-              value: num,
-              ts: entryTs,
-              formatted: `${rk}: ${num.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-            };
-          }
-        });
+        lastReading = pickSmartDefaultReading(profile, tsScope);
       }
+
+      const wellMeta = extractWellMeta(profile, sa, attr, tsScope);
 
       const asset = {
         id,
@@ -551,7 +699,8 @@ self.onInit = function () {
         active15d,
         hasTelemetryRule,
         configuredReadings,
-        lastReading
+        lastReading,
+        wellMeta
       };
 
       if (!byProfile[profile]) byProfile[profile] = [];
@@ -701,21 +850,24 @@ self.onInit = function () {
       els.footAssets.title = topGroups;
     }
 
-    // KPI 2: Alarmes Ativos
+    // KPI 2: Alarmes Ativos (Fase 10: quebra Geotécnicos vs Operacionais)
     els.valAlarms.textContent = k.totalAlarms.toLocaleString('pt-BR');
     if (k.totalAlarms === 0) {
       els.pillsAlarms.innerHTML = '<span class="tcc-pill tcc-pill-green">Operação normal</span>';
-      els.footAlarms.textContent = 'Nenhum alarme ativo no momento';
+      els.footAlarms.textContent = 'Nenhum alarme executivo ativo no momento';
     } else {
       const pills = [];
-      if (k.criticalAlarms > 0) {
-        pills.push(`<span class="tcc-pill tcc-pill-red">${k.criticalAlarms} crítico${k.criticalAlarms > 1 ? 's' : ''}</span>`);
+      if (k.geoAlarms > 0) {
+        pills.push(`<span class="tcc-pill tcc-pill-red">${k.geoAlarms} geotécnico${k.geoAlarms > 1 ? 's' : ''}</span>`);
       }
-      if (k.warningAlarms > 0) {
-        pills.push(`<span class="tcc-pill tcc-pill-amber">${k.warningAlarms} atenção</span>`);
+      if (k.opAlarms > 0) {
+        pills.push(`<span class="tcc-pill tcc-pill-amber">${k.opAlarms} ${k.opAlarms > 1 ? 'operacionais' : 'operacional'}</span>`);
+      }
+      if (settings.includeSystemAlarms && k.sysAlarms > 0) {
+        pills.push(`<span class="tcc-pill tcc-pill-neutral">${k.sysAlarms} sistema</span>`);
       }
       els.pillsAlarms.innerHTML = pills.join('');
-      els.footAlarms.textContent = `${k.totalAlarms} ocorrência${k.totalAlarms > 1 ? 's' : ''} ativa${k.totalAlarms > 1 ? 's' : ''} (UNACK + ACK)`;
+      els.footAlarms.textContent = `${k.unackAlarms || 0} UNACK · ${k.ackAlarms || 0} ACK`;
     }
 
     // KPI 3: Saúde dos Dataloggers
@@ -810,30 +962,48 @@ self.onInit = function () {
     if (!els.paneAlarms) return;
 
     const totalCount = state.alarms.length;
-    const criticalCount = state.alarms.filter((a) => a.severity === 'CRITICAL').length;
+    const geoCount = state.alarms.filter((a) => a._cls && a._cls.category === 'geotechnical').length;
+    const opCount = state.alarms.filter((a) => a._cls && a._cls.category === 'operational').length;
+    const sysCount = state.alarms.filter((a) => a._cls && a._cls.category === 'system').length;
     const unackCount = state.alarms.filter((a) => a.status === 'ACTIVE_UNACK').length;
+
+    if (centerState.alarmFilter === 'system' && !settings.includeSystemAlarms) {
+      centerState.alarmFilter = 'all';
+    }
+
+    const sysFilterBtn = settings.includeSystemAlarms
+      ? `<button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'system' ? 'is-active' : ''}" data-alarm-filter="system">Sistema (${sysCount})</button>`
+      : '';
 
     const filterBarHtml = `
       <div class="tcc-alarm-filters" role="group" aria-label="Filtrar alarmes ativos">
         <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'all' ? 'is-active' : ''}" data-alarm-filter="all">Todos (${totalCount})</button>
-        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'critical' ? 'is-active' : ''}" data-alarm-filter="critical">Críticos (${criticalCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'geotechnical' ? 'is-active' : ''}" data-alarm-filter="geotechnical">Geotécnicos (${geoCount})</button>
+        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'operational' ? 'is-active' : ''}" data-alarm-filter="operational">Operacionais (${opCount})</button>
         <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'unack' ? 'is-active' : ''}" data-alarm-filter="unack">Não reconhecidos (${unackCount})</button>
+        ${sysFilterBtn}
       </div>
     `;
 
     const filtered = state.alarms.filter((a) => {
-      if (centerState.alarmFilter === 'critical') return a.severity === 'CRITICAL';
+      if (centerState.alarmFilter === 'geotechnical') return a._cls && a._cls.category === 'geotechnical';
+      if (centerState.alarmFilter === 'operational') return a._cls && a._cls.category === 'operational';
+      if (centerState.alarmFilter === 'system') return a._cls && a._cls.category === 'system';
       if (centerState.alarmFilter === 'unack') return a.status === 'ACTIVE_UNACK';
       return true;
     });
 
     if (!filtered.length) {
       const emptyMsg =
-        centerState.alarmFilter === 'critical'
-          ? 'Nenhum alarme crítico ativo.'
-          : centerState.alarmFilter === 'unack'
-            ? 'Nenhum alarme não reconhecido ativo.'
-            : 'Nenhum alarme ativo no momento.';
+        centerState.alarmFilter === 'geotechnical'
+          ? 'Nenhum alarme geotécnico ativo.'
+          : centerState.alarmFilter === 'operational'
+            ? 'Nenhum alarme operacional ativo.'
+            : centerState.alarmFilter === 'system'
+              ? 'Nenhum alarme técnico de sistema ativo.'
+              : centerState.alarmFilter === 'unack'
+                ? 'Nenhum alarme não reconhecido ativo.'
+                : 'Nenhum alarme ativo no momento.';
       els.paneAlarms.innerHTML = `${filterBarHtml}<div class="tcc-list-empty">${emptyMsg}</div>`;
       return;
     }
@@ -841,17 +1011,27 @@ self.onInit = function () {
     const assetById = new Map();
     state.assets.forEach((a) => assetById.set(a.id, a));
 
+    // Ordenação prioritária: Geotécnicos (EMERGÊNCIA → ALERTA → ATENÇÃO) → Operacionais → Sistema → mais recente
     const sorted = filtered.slice().sort((a, b) => {
-      const sa = SEVERITY_ORDER[a.severity] ?? 99;
-      const sb = SEVERITY_ORDER[b.severity] ?? 99;
-      if (sa !== sb) return sa - sb;
+      const ca = a._cls ? a._cls.catOrder : 9;
+      const cb = b._cls ? b._cls.catOrder : 9;
+      if (ca !== cb) return ca - cb;
+      const ga = a._cls ? a._cls.geoRank : 9;
+      const gb = b._cls ? b._cls.geoRank : 9;
+      if (ga !== gb) return ga - gb;
       return (b.createdTime || 0) - (a.createdTime || 0);
     });
 
     const pinSvg = '<svg class="tcc-svg" viewBox="0 0 24 24"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"/><circle cx="12" cy="10" r="3"/></svg>';
+    const CAT_BADGE = {
+      geotechnical: '<span class="tcc-cat-badge tcc-cat-geo">Geotécnico</span>',
+      operational: '<span class="tcc-cat-badge tcc-cat-op">Operacional</span>',
+      system: '<span class="tcc-cat-badge tcc-cat-sys">Sistema</span>'
+    };
 
     const rowsHtml = sorted.map((alarm) => {
       const sev = SEVERITY_META[alarm.severity] || SEVERITY_META.INDETERMINATE;
+      const catHtml = CAT_BADGE[(alarm._cls && alarm._cls.category) || 'system'] || CAT_BADGE.system;
       const origId = alarm.originator && alarm.originator.id;
       const origName = alarm.originatorName || alarm.originatorLabel || origId || 'Desconhecido';
       const asset = origId ? assetById.get(origId) : null;
@@ -866,6 +1046,7 @@ self.onInit = function () {
         <div class="tcc-alarm-row ${clickClass}" ${clickAttr}>
           <div class="tcc-alarm-main">
             <div class="tcc-alarm-top">
+              ${catHtml}
               <span class="tcc-pill ${sev.pillClass}">${sev.label}</span>
               <span class="tcc-alarm-orig" title="${escapeHtml(origName)}">${escapeHtml(origName)}</span>
             </div>
@@ -1076,6 +1257,8 @@ self.onInit = function () {
   function enrichAssetStatuses() {
     const alarmsByAssetId = new Map();
     state.alarms.forEach((a) => {
+      // Apenas alarmes executivos (geotechnical / operational) influenciam o status visual do pino
+      if (!a._cls || a._cls.category === 'system') return;
       const origId = a.originator && a.originator.id;
       if (!origId) return;
       if (!alarmsByAssetId.has(origId)) {
@@ -1083,7 +1266,7 @@ self.onInit = function () {
       }
       const entry = alarmsByAssetId.get(origId);
       entry.total += 1;
-      if (a.severity === 'CRITICAL') entry.critical += 1;
+      if (a._cls.isEmergency || a.severity === 'CRITICAL') entry.critical += 1;
     });
 
     state.assets.forEach((asset) => {
@@ -1187,6 +1370,88 @@ self.onInit = function () {
     return null;
   }
 
+  function buildWellMiniHtml(asset) {
+    const wm = asset.wellMeta;
+    if (!wm || !wm.valid) return '';
+    const pct = Math.max(0, Math.min(100, ((wm.cotaVal - wm.fundo) / (wm.boca - wm.fundo)) * 100));
+    let badgeHtml = '';
+    if (wm.cotaVal <= wm.fundo) {
+      badgeHtml = '<span class="tcc-well-badge">Seco</span>';
+    } else if (wm.cotaVal > wm.boca) {
+      badgeHtml = '<span class="tcc-well-badge">Acima da boca</span>';
+    }
+    return `
+      <div class="tcc-well-mini">
+        <div class="tcc-well-track">
+          <div class="tcc-well-fill" style="width:${pct.toFixed(1)}%"></div>
+        </div>
+        <div class="tcc-well-labels">
+          <span>Fundo</span>
+          ${badgeHtml}
+          <span>Boca</span>
+        </div>
+      </div>
+    `;
+  }
+
+  function buildWellPopupHtml(asset) {
+    const wm = asset.wellMeta;
+    if (!wm || !wm.valid) return '';
+    const fmtM = (v) => `${v.toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} m`;
+    const span = wm.boca - wm.fundo;
+    const pct = Math.max(0, Math.min(100, ((wm.cotaVal - wm.fundo) / span) * 100));
+
+    let badgeHtml = '';
+    if (wm.cotaVal <= wm.fundo) {
+      badgeHtml = '<span class="tcc-well-badge">Seco</span>';
+    } else if (wm.cotaVal > wm.boca) {
+      badgeHtml = '<span class="tcc-well-badge">Acima da boca</span>';
+    }
+
+    const markers = [];
+    const limitLabels = [];
+    const limitSpecs = [
+      { key: 'atencao', cls: 'is-atencao', label: 'Atenção' },
+      { key: 'alerta', cls: 'is-alerta', label: 'Alerta' },
+      { key: 'emergencia', cls: 'is-emergencia', label: 'Emerg.' }
+    ];
+    limitSpecs.forEach((ls) => {
+      const val = wm.limits && wm.limits[ls.key];
+      if (val === null || val === undefined) return;
+      limitLabels.push(`${ls.label}: ${fmtM(val)}`);
+      if (val >= wm.fundo && val <= wm.boca) {
+        const lPct = ((val - wm.fundo) / span) * 100;
+        markers.push(`<span class="tcc-well-marker ${ls.cls}" style="left:${lPct.toFixed(1)}%" title="${ls.label}: ${fmtM(val)}"></span>`);
+      }
+    });
+
+    const sensorRefHtml = wm.sensor !== null
+      ? `<div class="tcc-well-sensor-ref">Cota do sensor: ${escapeHtml(fmtM(wm.sensor))}</div>`
+      : '';
+    const limitsHtml = limitLabels.length
+      ? `<div class="tcc-well-limits">${escapeHtml(limitLabels.join(' · '))}</div>`
+      : '';
+
+    return `
+      <div class="tcc-well-box">
+        <div class="tcc-well-box-head">
+          <span>Nível no Poço</span>
+          ${badgeHtml}
+        </div>
+        <div class="tcc-well-bar">
+          <div class="tcc-well-fill" style="width:${pct.toFixed(1)}%"></div>
+          ${markers.join('')}
+        </div>
+        <div class="tcc-well-labels">
+          <span>Fundo ${escapeHtml(fmtM(wm.fundo))}</span>
+          <span>Boca ${escapeHtml(fmtM(wm.boca))}</span>
+        </div>
+        ${sensorRefHtml}
+        ${limitsHtml}
+      </div>
+    `;
+  }
+
   function buildMarkerPopupHtml(asset) {
     const meta = STATUS_META[asset.status] || STATUS_META.inactive;
     const alarmText = asset.alarmCount > 0 ? `${asset.alarmCount} ativo${asset.alarmCount > 1 ? 's' : ''}` : 'Nenhum';
@@ -1213,10 +1478,11 @@ self.onInit = function () {
     } else if (asset.lastReading) {
       readingRowHtml = `
           <div class="tcc-popup-meta-row">
-            <span>Última leitura</span>
-            <span class="tcc-popup-mono">${escapeHtml(asset.lastReading.formatted)}</span>
+            <span>${escapeHtml(asset.lastReading.label || 'Última leitura')}</span>
+            <span class="tcc-popup-mono">${escapeHtml(asset.lastReading.valueWithUnit || asset.lastReading.formatted)}</span>
           </div>`;
     }
+    const wellBoxHtml = buildWellPopupHtml(asset);
     const hasAction = Boolean(getConfiguredDetailsAction());
     const actionsHtml = hasAction
       ? `
@@ -1236,6 +1502,7 @@ self.onInit = function () {
         </div>
         <div class="tcc-popup-meta">
           ${readingRowHtml}
+          ${wellBoxHtml}
           <div class="tcc-popup-meta-row">
             <span>Última atividade</span>
             <span class="tcc-popup-mono">${escapeHtml(formatDateTime(asset.lastActivityTs))}</span>
@@ -1281,10 +1548,23 @@ self.onInit = function () {
         fillOpacity: 0.92
       });
 
+      let tipReadingHtml = '';
+      if (asset.hasTelemetryRule && asset.configuredReadings && asset.configuredReadings.length > 0) {
+        const firstR = asset.configuredReadings[0];
+        tipReadingHtml = `<div class="tcc-tip-reading"><span>${escapeHtml(firstR.label)}</span><strong>${escapeHtml(firstR.formatted)}</strong></div>`;
+      } else if (asset.lastReading) {
+        tipReadingHtml = `<div class="tcc-tip-reading"><span>${escapeHtml(asset.lastReading.label || 'Leitura')}</span><strong>${escapeHtml(asset.lastReading.valueWithUnit || asset.lastReading.formatted)}</strong></div>`;
+      }
+      const wellMiniHtml = buildWellMiniHtml(asset);
+
       const tipHtml = `
-        <div class="tcc-tip-row">
-          <span class="tcc-tip-name">${escapeHtml(asset.name)}</span>
-          <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
+        <div class="tcc-tip-wrap">
+          <div class="tcc-tip-row">
+            <span class="tcc-tip-name">${escapeHtml(asset.name)}</span>
+            <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
+          </div>
+          ${tipReadingHtml}
+          ${wellMiniHtml}
         </div>
       `;
       marker.bindTooltip(tipHtml, {
@@ -1383,9 +1663,15 @@ self.onInit = function () {
       const hiddenAssetIds = assetData.hiddenAssetIds || new Set();
       const hiddenDeviceIds = deviceData.hiddenDeviceIds || new Set();
       const devices = deviceData.devices || [];
-      const alarms = rawAlarms.filter((a) => {
+
+      const alarms = [];
+      rawAlarms.forEach((a) => {
         const origId = a.originator && a.originator.id;
-        return !origId || (!hiddenAssetIds.has(origId) && !hiddenDeviceIds.has(origId));
+        if (origId && (hiddenAssetIds.has(origId) || hiddenDeviceIds.has(origId))) return;
+        const cls = classifyAlarm(a);
+        if (!settings.includeSystemAlarms && cls.category === 'system') return;
+        a._cls = cls;
+        alarms.push(a);
       });
 
       state.assets = assetData.assets;
@@ -1394,21 +1680,18 @@ self.onInit = function () {
       state.devices = devices;
       state.alarms = alarms;
 
-      let criticalAlarms = 0;
-      let attentionAlarms = 0;
-      let noticeAlarms = 0;
+      let geoAlarms = 0;
+      let opAlarms = 0;
+      let sysAlarms = 0;
       let unackAlarms = 0;
       let ackAlarms = 0;
       const alarmCountByOriginator = new Map();
 
       alarms.forEach((a) => {
-        if (a.severity === 'CRITICAL') {
-          criticalAlarms += 1;
-        } else if (a.severity === 'MAJOR' || a.severity === 'MINOR') {
-          attentionAlarms += 1;
-        } else {
-          noticeAlarms += 1;
-        }
+        const cat = a._cls ? a._cls.category : 'system';
+        if (cat === 'geotechnical') geoAlarms += 1;
+        else if (cat === 'operational') opAlarms += 1;
+        else sysAlarms += 1;
 
         if (a.status === 'ACTIVE_UNACK') {
           unackAlarms += 1;
@@ -1448,10 +1731,9 @@ self.onInit = function () {
         geoAssets,
         noGeoAssets: state.assets.length - geoAssets,
         totalAlarms: alarms.length,
-        criticalAlarms,
-        warningAlarms: attentionAlarms + noticeAlarms,
-        attentionAlarms,
-        noticeAlarms,
+        geoAlarms,
+        opAlarms,
+        sysAlarms,
         unackAlarms,
         ackAlarms,
         topAlarmSensors,
@@ -1524,12 +1806,16 @@ self.onInit = function () {
           ).join('')
         : '<li class="tcc-pop-note">Nenhum sensor com alarme ativo.</li>';
 
+      const sysRow = settings.includeSystemAlarms
+        ? `<li class="tcc-pop-row"><span class="tcc-pop-key">Sistema / Config.</span><span class="tcc-pop-val">${k.sysAlarms || 0}</span></li>`
+        : '';
+
       return `
         <div class="tcc-pop-title">Detalhamento de Alarmes Ativos</div>
         <ul class="tcc-pop-list">
-          <li class="tcc-pop-row"><span class="tcc-pop-key">Crítico</span><span class="tcc-pop-val">${k.criticalAlarms}</span></li>
-          <li class="tcc-pop-row"><span class="tcc-pop-key">Atenção (Major/Minor)</span><span class="tcc-pop-val">${k.attentionAlarms || 0}</span></li>
-          <li class="tcc-pop-row"><span class="tcc-pop-key">Aviso (Warning/Indet.)</span><span class="tcc-pop-val">${k.noticeAlarms || 0}</span></li>
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Geotécnicos</span><span class="tcc-pop-val">${k.geoAlarms || 0}</span></li>
+          <li class="tcc-pop-row"><span class="tcc-pop-key">Operacionais</span><span class="tcc-pop-val">${k.opAlarms || 0}</span></li>
+          ${sysRow}
         </ul>
         <div class="tcc-pop-section">
           <div class="tcc-pop-sublabel">Reconhecimento</div>
