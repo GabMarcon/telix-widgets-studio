@@ -50,7 +50,7 @@ Os 4 widgets abaixo (baixados diretamente do `demo.telix.com.br`) constituem a *
 ## Domínio Telix (Carregamento Sob Demanda)
 - **Saúde vs. Grandeza:** conectividade e bateria vivem no `DEVICE` (Sirius); grandezas geotécnicas vivem no `ASSET`.
 - **Leituras Brutas:** `dado1` e `dado2` no `ASSET` são sempre dados brutos — nunca exibir como leitura final para o cliente.
-- **Bateria Sirius:** `vbat <= 0` indica **Fonte Externa** (nunca bateria baixa); `lbat === true` (ou fallback `0 < vbat < 3.2`) indica bateria baixa.
+- **Bateria Sirius:** `vbat <= 0.1` indica **Fonte Externa** (nunca bateria baixa); `lbat === true` (ou fallback `0.1 < vbat < 3.2`) indica bateria baixa.
 - **Alarmes Executivos:** KPIs, mapas e visões do cliente contabilizam apenas os **7 tipos que enviam e-mail** (respeitando escopo `ASSET` vs. `DEVICE`), ignorando alarmes de sistema/configuração.
 
 | Assunto da Tarefa | Arquivo de Referência (abrir somente sob demanda) |

@@ -15,11 +15,11 @@ Referência oficial do comportamento de telemetria dos dataloggers **Sirius** e 
   - `SNR` — relação sinal-ruído.
 
 ## 2. Regras Oficiais de Bateria do Sirius
-- **Fonte Externa (`vbat <= 0`):** valores `0`, `-0` ou negativos indicam alimentação por **Fonte Externa**.
+- **Fonte Externa (`vbat <= 0.1`):** valores `<= 0.1 V` (`0`, `-0`, negativos ou ruído residual de ADC próximo de zero) indicam alimentação por **Fonte Externa** (`externalPower: true`, `lowBattery: false`).
   - **Nunca** gerar alerta ou marcação de bateria baixa.
   - Exibir na interface como `"Fonte Ext."` em estilo neutro/azul discreto.
 - **Flag Oficial (`lbat === true`):** prioridade máxima para indicar bateria baixa (disparada pela regra do Sirius quando `< 3.2 V`).
-- **Fallback (quando `lbat` não estiver presente):** considerar bateria baixa quando `vbat > 0 && vbat < 3.2`.
+- **Fallback (quando `lbat` não estiver presente):** considerar bateria baixa quando `vbat > 0.1 && vbat < 3.2`.
 - **Limite operacional crítico teórico:** `< 2.9 V`.
 
 ## 3. Fluxo na Rule Chain (`DEVICE` → `ASSET`)

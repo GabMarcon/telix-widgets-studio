@@ -8,6 +8,7 @@
 ### `VW` — Piezômetro / Corda Vibrante (Automático · janela 24h)
 - **Formatos de entrada comuns (`formato_dado_entrada`):** `MCA` (sem conversão), `Digit` ou `Corrente` (convertidos para metros).
 - **Time Series principal:** `cota` (ou `cota_comp` quando o cliente possui barômetro configurado para compensação barométrica).
+  - **Convenção de exibição:** ao apresentar `cota` ou `cota_comp` ao cliente final, usar sempre o rótulo amigável **`Cota NA`**.
 - **Outras Time Series:** `nivel` (coluna d'água em metros acima do sensor), `temperatura` (proveniente de `dado2`), `dado1`, `dado2`.
 - **Referências constantes (Atributos):** `cota_boca_poco`, `cota_sensor`, `cota_fundo`.
 - **Regra de UX Geotécnica:** `cota` isolada diz pouco ao engenheiro; em gráficos e visões de detalhe, sempre contextualizar com `cota_fundo` e `cota_boca_poco`.

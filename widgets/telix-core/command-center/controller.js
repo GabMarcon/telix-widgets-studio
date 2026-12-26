@@ -258,13 +258,13 @@ self.onInit = function () {
 
     if (pLower === 'vw') {
       priorityList = [
-        { key: 'cota_comp', label: 'Cota Comp.', unit: 'm' },
-        { key: 'cota', label: 'Cota N.A.', unit: 'm' },
+        { key: 'cota_comp', label: 'Cota NA', unit: 'm' },
+        { key: 'cota', label: 'Cota NA', unit: 'm' },
         { key: 'nivel', label: 'Nível', unit: 'm' }
       ];
     } else if (pLower === 'ina_manual') {
       priorityList = [
-        { key: 'cota', label: 'Cota N.A.', unit: 'm' },
+        { key: 'cota', label: 'Cota NA', unit: 'm' },
         { key: 'nivel', label: 'Nível', unit: 'm' }
       ];
     } else if (/tilt[ií]metro/i.test(pLower)) {
@@ -277,8 +277,8 @@ self.onInit = function () {
       ];
     } else {
       priorityList = [
-        { key: 'cota_comp', label: 'Cota Comp.', unit: 'm' },
-        { key: 'cota', label: 'Cota N.A.', unit: 'm' },
+        { key: 'cota_comp', label: 'Cota NA', unit: 'm' },
+        { key: 'cota', label: 'Cota NA', unit: 'm' },
         { key: 'degrees', label: 'Inclinação', unit: '°' },
         { key: 'mm', label: 'Abertura', unit: 'mm' },
         { key: 'nivel', label: 'Nível', unit: 'm' },
@@ -473,7 +473,7 @@ self.onInit = function () {
   }
 
   function evaluateBattery(battInfo, lbatRaw) {
-    const externalPower = Boolean(battInfo && battInfo.value <= 0);
+    const externalPower = Boolean(battInfo && battInfo.value <= 0.1);
     if (externalPower) {
       return { externalPower: true, lowBattery: false };
     }
@@ -482,7 +482,7 @@ self.onInit = function () {
     }
     if (battInfo && battInfo.value !== null) {
       const val = battInfo.value;
-      return { externalPower: false, lowBattery: val > 0 && val < 3.2 };
+      return { externalPower: false, lowBattery: val > 0.1 && val < 3.2 };
     }
     return { externalPower: false, lowBattery: false };
   }
@@ -1478,13 +1478,6 @@ self.onInit = function () {
           </div>`;
     }
     const wellBoxHtml = buildWellPopupHtml(asset);
-    const hasAction = Boolean(getConfiguredDetailsAction());
-    const actionsHtml = hasAction
-      ? `
-        <div class="tcc-popup-actions">
-          <button type="button" class="tcc-popup-btn" data-tcc-details="${escapeHtml(asset.id)}">Ver Detalhes</button>
-        </div>`
-      : '';
 
     return `
       <div class="tcc-popup-card">
@@ -1511,7 +1504,6 @@ self.onInit = function () {
             <span class="tcc-popup-mono">${escapeHtml(coordsText)}</span>
           </div>
         </div>
-        ${actionsHtml}
       </div>
     `;
   }
@@ -1543,34 +1535,11 @@ self.onInit = function () {
         fillOpacity: 0.92
       });
 
-      let tipReadingHtml = '';
-      if (asset.hasTelemetryRule && asset.configuredReadings && asset.configuredReadings.length > 0) {
-        const firstR = asset.configuredReadings[0];
-        tipReadingHtml = `<div class="tcc-tip-reading"><span>${escapeHtml(firstR.label)}</span><strong>${escapeHtml(firstR.formatted)}</strong></div>`;
-      } else if (asset.lastReading) {
-        tipReadingHtml = `<div class="tcc-tip-reading"><span>${escapeHtml(asset.lastReading.label || 'Leitura')}</span><strong>${escapeHtml(asset.lastReading.valueWithUnit || asset.lastReading.formatted)}</strong></div>`;
-      }
-      const wellMiniHtml = buildWellMiniHtml(asset);
-
-      const tipHtml = `
-        <div class="tcc-tip-wrap">
-          <div class="tcc-tip-row">
-            <span class="tcc-tip-name">${escapeHtml(asset.name)}</span>
-            <span class="tcc-pill ${meta.pillClass}">${meta.label}</span>
-          </div>
-          ${tipReadingHtml}
-          ${wellMiniHtml}
-        </div>
-      `;
-      marker.bindTooltip(tipHtml, {
-        direction: 'top',
+      marker.bindTooltip(buildMarkerPopupHtml(asset), {
+        direction: 'auto',
+        sticky: false,
         offset: [0, -8],
         className: 'tcc-map-tooltip'
-      });
-
-      marker.bindPopup(buildMarkerPopupHtml(asset), {
-        maxWidth: 280,
-        className: 'tcc-map-popup'
       });
 
       marker.on('mouseover', () => marker.setStyle({ radius: 9, weight: 2.5 }));
@@ -1600,7 +1569,7 @@ self.onInit = function () {
     const marker = mapState.markersById.get(asset.id);
     if (marker) {
       mapState.map.setView([asset.latitude, asset.longitude], 17, { animate: true });
-      marker.openPopup();
+      marker.openTooltip();
     }
   }
 

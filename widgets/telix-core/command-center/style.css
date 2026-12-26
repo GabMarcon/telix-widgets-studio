@@ -645,16 +645,19 @@
   color: var(--tcc-text);
 }
 
-/* Tooltip & Popup Leaflet estilizados no Design System Telix */
+/* Tooltip Leaflet (Card Completo no Hover) estilizado no Design System Telix */
 .telix-w-command-center .leaflet-tooltip.tcc-map-tooltip {
+  width: 264px;
+  white-space: normal;
   background: #FFFFFF;
   border: 1px solid #CBD5E1;
-  border-radius: 6px;
-  box-shadow: 0 4px 12px rgba(15, 23, 42, 0.14);
-  padding: 6px 9px;
+  border-radius: 8px;
+  box-shadow: 0 10px 24px rgba(15, 23, 42, 0.16);
+  padding: 0;
   color: var(--tcc-text);
   font-family: inherit;
   font-size: 12px;
+  opacity: 1 !important;
 }
 
 .telix-w-command-center .tcc-tip-wrap {
