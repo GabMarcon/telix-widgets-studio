@@ -867,7 +867,7 @@ self.onInit = function () {
         pills.push(`<span class="tcc-pill tcc-pill-neutral">${k.sysAlarms} sistema</span>`);
       }
       els.pillsAlarms.innerHTML = pills.join('');
-      els.footAlarms.textContent = `${k.unackAlarms || 0} UNACK · ${k.ackAlarms || 0} ACK`;
+      els.footAlarms.textContent = `${k.totalAlarms} ocorrência${k.totalAlarms === 1 ? '' : 's'} ativa${k.totalAlarms === 1 ? '' : 's'}`;
     }
 
     // KPI 3: Saúde dos Dataloggers
@@ -965,7 +965,6 @@ self.onInit = function () {
     const geoCount = state.alarms.filter((a) => a._cls && a._cls.category === 'geotechnical').length;
     const opCount = state.alarms.filter((a) => a._cls && a._cls.category === 'operational').length;
     const sysCount = state.alarms.filter((a) => a._cls && a._cls.category === 'system').length;
-    const unackCount = state.alarms.filter((a) => a.status === 'ACTIVE_UNACK').length;
 
     if (centerState.alarmFilter === 'system' && !settings.includeSystemAlarms) {
       centerState.alarmFilter = 'all';
@@ -980,7 +979,6 @@ self.onInit = function () {
         <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'all' ? 'is-active' : ''}" data-alarm-filter="all">Todos (${totalCount})</button>
         <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'geotechnical' ? 'is-active' : ''}" data-alarm-filter="geotechnical">Geotécnicos (${geoCount})</button>
         <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'operational' ? 'is-active' : ''}" data-alarm-filter="operational">Operacionais (${opCount})</button>
-        <button type="button" class="tcc-filter-pill ${centerState.alarmFilter === 'unack' ? 'is-active' : ''}" data-alarm-filter="unack">Não reconhecidos (${unackCount})</button>
         ${sysFilterBtn}
       </div>
     `;
@@ -989,7 +987,6 @@ self.onInit = function () {
       if (centerState.alarmFilter === 'geotechnical') return a._cls && a._cls.category === 'geotechnical';
       if (centerState.alarmFilter === 'operational') return a._cls && a._cls.category === 'operational';
       if (centerState.alarmFilter === 'system') return a._cls && a._cls.category === 'system';
-      if (centerState.alarmFilter === 'unack') return a.status === 'ACTIVE_UNACK';
       return true;
     });
 
@@ -1001,9 +998,7 @@ self.onInit = function () {
             ? 'Nenhum alarme operacional ativo.'
             : centerState.alarmFilter === 'system'
               ? 'Nenhum alarme técnico de sistema ativo.'
-              : centerState.alarmFilter === 'unack'
-                ? 'Nenhum alarme não reconhecido ativo.'
-                : 'Nenhum alarme ativo no momento.';
+              : 'Nenhum alarme ativo no momento.';
       els.paneAlarms.innerHTML = `${filterBarHtml}<div class="tcc-list-empty">${emptyMsg}</div>`;
       return;
     }
@@ -1817,13 +1812,6 @@ self.onInit = function () {
           <li class="tcc-pop-row"><span class="tcc-pop-key">Operacionais</span><span class="tcc-pop-val">${k.opAlarms || 0}</span></li>
           ${sysRow}
         </ul>
-        <div class="tcc-pop-section">
-          <div class="tcc-pop-sublabel">Reconhecimento</div>
-          <ul class="tcc-pop-list">
-            <li class="tcc-pop-row"><span class="tcc-pop-key">Não reconhecidos (UNACK)</span><span class="tcc-pop-val">${k.unackAlarms || 0}</span></li>
-            <li class="tcc-pop-row"><span class="tcc-pop-key">Reconhecidos (ACK)</span><span class="tcc-pop-val">${k.ackAlarms || 0}</span></li>
-          </ul>
-        </div>
         <div class="tcc-pop-section">
           <div class="tcc-pop-sublabel">Top 3 Sensores</div>
           <ul class="tcc-pop-list">${topHtml}</ul>
